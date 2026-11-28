@@ -1,0 +1,126 @@
+package com.musicorbit.musicorbit.widget
+
+import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProvider
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.widget.RemoteViews
+import com.musicorbit.musicorbit.MainActivity
+import com.musicorbit.musicorbit.R
+
+/**
+ * Home-screen mini-player widget (RemoteViews port of the KMP Glance `MusicWidget`).
+ *
+ * Renders purely from the shared [SharedPreferences] that `home_widget` writes from Dart
+ * (file name "HomeWidgetPreferences"): title, artist, play state. Transport buttons dispatch
+ * to [WidgetActionReceiver]; tapping the artwork opens the app.
+ */
+class MusicWidgetReceiver : AppWidgetProvider() {
+
+    override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
+        for (id in appWidgetIds) updateWidget(context, appWidgetManager, id)
+    }
+
+    override fun onReceive(context: Context, intent: Intent) {
+        super.onReceive(context, intent)
+        if (intent.action == ACTION_REFRESH) {
+            val mgr = AppWidgetManager.getInstance(context)
+            val ids = mgr.getAppWidgetIds(ComponentName(context, MusicWidgetReceiver::class.java))
+            for (id in ids) updateWidget(context, mgr, id)
+        }
+    }
+
+    companion object {
+        const val ACTION_REFRESH = "com.musicorbit.musicorbit.action.WIDGET_REFRESH"
+
+        private const val PREFS = "HomeWidgetPreferences"
+        private const val KEY_TITLE = "mo_title"
+        private const val KEY_ARTIST = "mo_artist"
+        private const val KEY_PLAYING = "mo_playing"
+        private const val KEY_HAS_SONG = "mo_has_song"
+        private const val KEY_ART_URI = "mo_art_uri"
+
+        fun updateWidget(context: Context, mgr: AppWidgetManager, widgetId: Int) {
+            val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            val hasSong = prefs.getBoolean(KEY_HAS_SONG, false)
+            val title = if (hasSong) prefs.getString(KEY_TITLE, "") ?: "Music Orbit" else "Music Orbit"
+            val artist = if (hasSong) prefs.getString(KEY_ARTIST, "") ?: "Tap play to start" else "Tap play to start"
+            val isPlaying = prefs.getBoolean(KEY_PLAYING, false)
+
+            val views = RemoteViews(context.packageName, R.layout.widget_layout)
+            views.setTextViewText(R.id.widget_title, title)
+            views.setTextViewText(R.id.widget_artist, artist)
+            views.setImageViewResource(
+                R.id.btn_play_pause,
+                if (isPlaying) R.drawable.ic_widget_pause else R.drawable.ic_widget_play
+            )
+
+            // Album art: decode the active song's content uri, downsampled to keep the
+            // RemoteViews bitmap small (avoids TransactionTooLargeException / OOM crashes).
+            val artUri = if (hasSong) prefs.getString(KEY_ART_URI, null) else null
+            val art = loadAlbumArt(context, artUri, 128)
+            if (art != null) {
+                views.setImageViewBitmap(R.id.widget_art, art)
+            } else {
+                views.setImageViewResource(R.id.widget_art, R.drawable.ic_stat_music)
+            }
+
+            views.setOnClickPendingIntent(R.id.album_art, openAppPending(context))
+            views.setOnClickPendingIntent(R.id.btn_prev, controlPending(context, WidgetActionReceiver.ACTION_PREV, 101))
+            views.setOnClickPendingIntent(R.id.btn_play_pause, controlPending(context, WidgetActionReceiver.ACTION_TOGGLE, 102))
+            views.setOnClickPendingIntent(R.id.btn_next, controlPending(context, WidgetActionReceiver.ACTION_NEXT, 103))
+
+            mgr.updateAppWidget(widgetId, views)
+        }
+
+        /** Decode a content:// or file album-art URI into a downscaled bitmap; null on failure. */
+        private fun loadAlbumArt(context: Context, uri: String?, maxPx: Int): Bitmap? {
+            if (uri.isNullOrBlank()) return null
+            return try {
+                val parsed = Uri.parse(uri)
+                // First pass: read bounds only.
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                context.contentResolver.openInputStream(parsed)?.use {
+                    BitmapFactory.decodeStream(it, null, bounds)
+                }
+                if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+                var sample = 1
+                val largest = maxOf(bounds.outWidth, bounds.outHeight)
+                while (largest / sample > maxPx) sample *= 2
+                // Second pass: decode downsampled.
+                val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+                context.contentResolver.openInputStream(parsed)?.use {
+                    BitmapFactory.decodeStream(it, null, opts)
+                }
+            } catch (_: Throwable) {
+                null
+            }
+        }
+
+        private fun openAppPending(context: Context): PendingIntent {
+            val intent = Intent(context, MainActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            }
+            return PendingIntent.getActivity(
+                context, 0, intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+        }
+
+        private fun controlPending(context: Context, action: String, reqCode: Int): PendingIntent {
+            val intent = Intent(context, WidgetActionReceiver::class.java).apply {
+                this.action = action
+                putExtra(WidgetActionReceiver.EXTRA_ACTION, action)
+            }
+            return PendingIntent.getBroadcast(
+                context, reqCode, intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+        }
+    }
+}

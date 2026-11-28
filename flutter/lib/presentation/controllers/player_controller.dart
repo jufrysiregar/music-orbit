@@ -1,0 +1,401 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/util/equalizer_codec.dart';
+import '../../data/platform/equalizer_engine.dart';
+import '../../data/platform/now_playing_widget_bridge.dart';
+import '../../data/platform/orbit_audio_handler.dart';
+import '../../domain/model/playback_state.dart';
+import '../../domain/model/queue_item.dart';
+import '../../domain/model/song.dart';
+import '../../domain/repository/preferences_repository.dart';
+import '../../domain/repository/song_repository.dart';
+import '../../presentation/providers.dart';
+
+/// Port of `PlayerViewModel.kt` — the single source of truth for playback UI state.
+class PlayerController extends StateNotifier<PlaybackState> {
+  PlayerController(this._ref)
+      : _handler = _ref.read(audioHandlerProvider),
+        _songs = _ref.read(songRepositoryProvider),
+        _prefs = _ref.read(preferencesRepositoryProvider),
+        _eq = _ref.read(equalizerEngineProvider),
+        _bridge = _ref.read(nowPlayingBridgeProvider),
+        super(const PlaybackState()) {
+    _restoreLastState();
+    _bindPlaybackListener();
+    _rebuildQueueFromPlayer();
+    _startPositionPolling();
+    _observeSleepTimer();
+    _restoreEqualizer();
+  }
+
+  final Ref _ref;
+  final OrbitAudioHandler _handler;
+  final SongRepository _songs;
+  final PreferencesRepository _prefs;
+  final EqualizerEngine _eq;
+  final NowPlayingWidgetBridge _bridge;
+
+  List<Song> _queue = <Song>[];
+
+  /// Fast id -> Song lookup so the active track is resolved by its MEDIA ID (what the player
+  /// is actually playing), never by a list index. This keeps the footer / Main Player stable
+  /// while the Home list is re-sorted (index churn would otherwise show the wrong song).
+  Map<int, Song> _songById = <int, Song>{};
+  int? _lastRecordedId;
+
+  /// The single source of truth for "which song is shown in the footer / Main Player".
+  /// It is ONLY changed by explicit user actions (tap a song, Next/Prev) or a genuine
+  /// auto-advance (track completed). It is NEVER derived from list index, scroll, or sort.
+  int? _currentSongId;
+
+  void _setQueue(List<Song> songs) {
+    _queue = songs;
+    _songById = {for (final s in songs) s.id: s};
+  }
+
+  /// Resolve the active song strictly by [_currentSongId] (falls back to the handler's media
+  /// id once, then to the persisted last track). A reorder / scroll cannot change this.
+  Song? _resolveCurrentSong() {
+    final byId = _currentSongId == null ? null : _songById[_currentSongId];
+    if (byId != null) return byId;
+    final id = _handler.getCurrentMediaId();
+    if (id != null) {
+      final s = _songById[id];
+      if (s != null) return s;
+    }
+    return state.currentSong;
+  }
+
+  Timer? _positionTimer;
+  Timer? _persistTimer;
+  Timer? _sleepTimer;
+  StreamSubscription<bool>? _playIntentSub;
+  StreamSubscription<int>? _indexSub;
+
+  /// Exposed so the Equalizer screen can bind to the live session.
+  int get audioSessionId => _handler.audioSessionId;
+
+  // ── record a track as played exactly once ──────────────────────────────────
+  void _recordPlayback(Song song) {
+    if (song.id == _lastRecordedId) return;
+    _lastRecordedId = song.id;
+    _songs.incrementPlayCount(song.id);
+    _prefs.saveLastPlayedSongId(song.id);
+    // A brand-new track always starts from 00:00; the resume position is re-saved as it plays.
+    _prefs.saveLastPlayedPositionMs(0);
+  }
+
+  /// Persist the exact resume point (song id + current position) right now.
+  /// Called on pause, manual seek, periodically while playing, and on background/detach.
+  void persistNow() {
+    final song = state.currentSong;
+    if (song == null) return;
+    _prefs.saveLastPlayedSongId(song.id);
+    _prefs.saveLastPlayedPositionMs(state.currentPosition);
+  }
+
+  Future<void> _restoreEqualizer() async {
+    final sessionId = audioSessionId;
+    if (sessionId == 0) return;
+    await _eq.initialize(sessionId);
+    final enabled = await _prefs.getEqualizerEnabled().first;
+    final preset = await _prefs.getEqualizerPreset().first;
+    final bands = EqualizerCodec.fromJson(await _prefs.getEqualizerBands().first);
+    if (bands.isNotEmpty) {
+      for (var i = 0; i < bands.length; i++) {
+        await _eq.setBandLevel(i, bands[i]);
+      }
+    } else {
+      await _eq.applyPreset(preset);
+    }
+    await _eq.setEnabled(enabled);
+  }
+
+  // ── restore persisted last track + play mode ───────────────────────────────
+  Future<void> _restoreLastState() async {
+    final lastId = await _prefs.getLastPlayedSongId();
+    if (lastId != null) {
+      final song = await _songs.getSongById(lastId);
+      if (song != null) {
+        final savedPos = await _prefs.getLastPlayedPositionMs();
+        _currentSongId = song.id;
+        state = state.copyWith(currentSong: song, currentPosition: savedPos);
+      }
+    }
+    final savedMode = await _prefs.getPlayMode().first;
+    _handler.setPlayMode(savedMode);
+    state = state.copyWith(playMode: savedMode);
+  }
+
+  /// Called on app resume — re-points listeners + re-syncs queue/state.
+  void syncFromPlayer() {
+    _bindPlaybackListener();
+    _rebuildQueueFromPlayer();
+    _startPositionPolling();
+  }
+
+  Future<void> _rebuildQueueFromPlayer() async {
+    if (_queue.isEmpty) {
+      final ids = _handler.getQueueIds();
+      if (ids.isNotEmpty) {
+        final loaded = await Future.wait(ids.map((id) => _songs.getSongById(id)));
+        _setQueue(loaded.whereType<Song>().toList());
+      } else if (await _prefs.getLastPlayedSongId() != null) {
+        await _restoreQueueIntoPlayer(autoplay: false);
+        return;
+      }
+    }
+    // Adopt the player's actual current media id once (real source of truth on (re)entry),
+    // then let _resolveCurrentSong() keep it stable across sort / scroll.
+    final handlerId = _handler.getCurrentMediaId();
+    if (handlerId != null && _songById.containsKey(handlerId)) {
+      _currentSongId = handlerId;
+    }
+    state = state.copyWith(
+      currentSong: _resolveCurrentSong(),
+      isPlaying: _handler.isPlayIntent(),
+      currentPosition: _handler.getCurrentPosition(),
+      duration: _handler.getDuration(),
+    );
+    _publishNowPlaying();
+  }
+
+  Future<bool> _restoreQueueIntoPlayer({required bool autoplay}) async {
+    final lastId = await _prefs.getLastPlayedSongId();
+    if (lastId == null) return false;
+    final all = await _songs.getAllSongs().first;
+    if (all.isEmpty) return false;
+    final startIndex = all.indexWhere((s) => s.id == lastId);
+    if (startIndex < 0) return false;
+    final savedPos = await _prefs.getLastPlayedPositionMs();
+
+    _setQueue(all);
+    _currentSongId = all[startIndex].id;
+    // Load paused at the saved position (no autoplay) unless explicitly asked to play.
+    await _handler.prepareQueue(
+      all.map(songToQueueItem).toList(),
+      startIndex,
+      autoplay,
+      initialPositionMs: savedPos,
+    );
+    state = state.copyWith(
+      currentSong: all[startIndex],
+      isPlaying: autoplay,
+      currentPosition: savedPos,
+      duration: _handler.getDuration(),
+    );
+    _publishNowPlaying();
+    if (autoplay) _recordPlayback(all[startIndex]);
+    return true;
+  }
+
+  void _bindPlaybackListener() {
+    _playIntentSub?.cancel();
+    _indexSub?.cancel();
+    _playIntentSub = _handler.playIntentStream.listen((isPlaying) {
+      state = state.copyWith(isPlaying: isPlaying);
+      _bridge.setPlaying(isPlaying);
+      // Persist the resume point the moment the user pauses.
+      if (!isPlaying) persistNow();
+    });
+    // Only react to a GENUINE track advance (media id actually changed). A reorder / sort
+    // moves items and can fire currentIndexStream with the SAME playing id -> must be ignored
+    // so the footer never changes on scroll/sort.
+    _indexSub = _handler.currentIndexStream.listen((index) {
+      final id = _handler.getCurrentMediaId();
+      if (id == null || id == _currentSongId) return;
+      final song = _songById[id];
+      if (song != null) {
+        _currentSongId = id;
+        state = state.copyWith(currentSong: song);
+        _publishNowPlaying();
+        _recordPlayback(song);
+      }
+    });
+  }
+
+  void _startPositionPolling() {
+    _positionTimer?.cancel();
+    _positionTimer = Timer.periodic(const Duration(milliseconds: 250), (_) {
+      // Poll ONLY position / duration / play state. currentSong is deliberately NOT recomputed
+      // here, so a scroll or sort can never change the footer while paused.
+      state = state.copyWith(
+        isPlaying: _handler.isPlayIntent(),
+        currentPosition: _handler.getCurrentPosition(),
+        duration: _handler.getDuration(),
+      );
+      _publishNowPlaying();
+    });
+    _startPersistTimer();
+  }
+
+  /// Save the resume point every 4s while playing, so a force-close / sudden reboot loses
+  /// at most ~4 seconds of position.
+  void _startPersistTimer() {
+    _persistTimer?.cancel();
+    _persistTimer = Timer.periodic(const Duration(seconds: 4), (_) {
+      if (_handler.isPlayIntent()) persistNow();
+    });
+  }
+
+  void _publishNowPlaying() {
+    final song = state.currentSong;
+    _bridge.update(
+      title: song?.title ?? '',
+      artist: song?.artist ?? '',
+      isPlaying: state.isPlaying,
+      hasSong: song != null,
+      trackId: song?.id,
+      albumArtUri: song?.albumArtUri,
+    );
+  }
+
+  // ── transport ──────────────────────────────────────────────────────────────
+  Future<void> playFromQueue(List<Song> songs, int startIndex) async {
+    _setQueue(songs);
+    _currentSongId = songs[startIndex].id;
+    // Optimistic: update the UI on this same frame, THEN prepare the audio (which can take
+    // a moment) so tapping a song feels instant instead of laggy.
+    state = state.copyWith(currentSong: songs[startIndex], isPlaying: true, currentPosition: 0);
+    _publishNowPlaying();
+    await _handler.setQueue(songs.map(songToQueueItem).toList(), startIndex);
+    _handler.setPlayMode(state.playMode);
+    _recordPlayback(songs[startIndex]);
+  }
+
+  Future<void> resyncQueue(List<Song> songs) async {
+    // Reorder the live queue to match the new sort WITHOUT touching the active track.
+    // _currentSongId is preserved, so the footer / Main Player keep showing the same song.
+    final currentId = _currentSongId ?? state.currentSong?.id;
+    if (currentId == null) return;
+    final newIndex = songs.indexWhere((s) => s.id == currentId);
+    if (newIndex < 0) return;
+    await _handler.reorderQueue(songs.map(songToQueueItem).toList(), newIndex);
+    _setQueue(songs);
+    // Intentionally do NOT change currentSong here.
+  }
+
+  Future<void> togglePlayPause() async {
+    if (!_handler.hasMediaLoaded()) {
+      state = state.copyWith(isPlaying: true);
+      await _restoreQueueIntoPlayer(autoplay: true);
+      return;
+    }
+    // Optimistic: flip the button on this frame, then drive the player.
+    final next = !_handler.isPlayIntent();
+    state = state.copyWith(isPlaying: next);
+    if (next) {
+      await _handler.play();
+    } else {
+      await _handler.pause();
+    }
+  }
+
+  Future<void> stop() async {
+    await _handler.stop();
+    state = state.copyWith(isPlaying: false, currentPosition: 0);
+  }
+
+  Future<void> seekTo(int positionMs) async {
+    await _handler.seekToMs(positionMs);
+    state = state.copyWith(currentPosition: positionMs);
+    // A manual scrub is an explicit resume point.
+    persistNow();
+  }
+
+  void toggleFavorite(int songId) => _prefs.toggleFavorite(songId);
+
+  Future<void> skipNext() async {
+    await _handler.skipNext();
+    final id = _handler.getCurrentMediaId();
+    final song = (id != null ? _songById[id] : null) ?? _resolveCurrentSong();
+    if (song != null) {
+      _currentSongId = song.id;
+      state = state.copyWith(currentSong: song);
+      _recordPlayback(song);
+    }
+  }
+
+  Future<void> skipPrevious() async {
+    await _handler.skipPrevious();
+    final id = _handler.getCurrentMediaId();
+    final song = (id != null ? _songById[id] : null) ?? _resolveCurrentSong();
+    if (song != null) {
+      _currentSongId = song.id;
+      state = state.copyWith(currentSong: song);
+      _recordPlayback(song);
+    }
+  }
+
+  Future<void> cyclePlayMode() async {
+    final next = state.playMode.next;
+    _handler.setPlayMode(next);
+    state = state.copyWith(playMode: next);
+    await _prefs.savePlayMode(next);
+  }
+
+  Future<void> updateSongMetadata(Song song) async {
+    await _songs.upsertSong(song);
+    _setQueue(_queue.map((s) => s.id == song.id ? song : s).toList());
+    if (state.currentSong?.id == song.id) {
+      state = state.copyWith(currentSong: song);
+    }
+    _publishNowPlaying();
+  }
+
+  // ── sleep timer ────────────────────────────────────────────────────────────
+  void _observeSleepTimer() {
+    _prefs.getSleepTimerMinutes().listen((minutes) {
+      _sleepTimer?.cancel();
+      _sleepTimer = null;
+      _ref.read(sleepRemainingProvider.notifier).state = null;
+      if (minutes > 0) _startSleepCountdown(minutes * 60000);
+    });
+  }
+
+  void _startSleepCountdown(int durationMs) {
+    var remaining = durationMs;
+    _ref.read(sleepRemainingProvider.notifier).state = remaining;
+    _sleepTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      remaining -= 1000;
+      _ref.read(sleepRemainingProvider.notifier).state = remaining;
+      if (remaining <= 0) {
+        timer.cancel();
+        _ref.read(sleepRemainingProvider.notifier).state = null;
+        _handler.pause();
+        state = state.copyWith(isPlaying: false);
+        _prefs.saveSleepTimerMinutes(0);
+      }
+    });
+  }
+
+  void cancelSleepTimer() {
+    _sleepTimer?.cancel();
+    _sleepTimer = null;
+    _ref.read(sleepRemainingProvider.notifier).state = null;
+    _prefs.saveSleepTimerMinutes(0);
+  }
+
+  @override
+  void dispose() {
+    _positionTimer?.cancel();
+    _persistTimer?.cancel();
+    _sleepTimer?.cancel();
+    _playIntentSub?.cancel();
+    _indexSub?.cancel();
+    super.dispose();
+  }
+}
+
+/// The remaining sleep-timer milliseconds (null when off). Mirrors
+/// `PlayerViewModel.sleepTimerRemaining`.
+final sleepRemainingProvider = StateProvider<int?>((_) => null);
+
+final playerControllerProvider =
+    StateNotifierProvider<PlayerController, PlaybackState>((ref) => PlayerController(ref));
+
+/// Live favorite ids — keeps the heart icon + "Favorit" sort in sync.
+final favoritesProvider = StreamProvider<Set<int>>(
+    (ref) => ref.watch(preferencesRepositoryProvider).getFavorites());

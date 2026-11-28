@@ -1,0 +1,68 @@
+name: musicorbit
+description: "Music Orbit - offline-first local music player (Flutter port of the KMP app)."
+publish_to: "none"
+version: 1.1.1+2
+
+environment:
+  sdk: ">=3.4.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  cupertino_icons: ^1.0.8
+
+  # State management (MVVM/Repository)
+  flutter_riverpod: ^2.6.1
+
+  # Audio engine + system media notification / background playback
+  just_audio: ^0.9.46
+  just_audio_background: ^0.0.1-beta.13
+  audio_service: ^0.18.18
+  audio_session: ^0.1.23
+
+  # Local offline database
+  sqflite: ^2.4.1
+  path: ^1.9.0
+
+  # Preferences
+  shared_preferences: ^2.3.3
+
+  # Local audio scanner (MediaStore) + ID3 metadata reader
+  on_audio_query: ^2.9.0
+  audio_metadata_reader: ^1.0.1
+
+  # Runtime permissions (media audio + notifications)
+  permission_handler: ^11.3.1
+
+  # Fonts (Sora headlines, Outfit body) loaded like the KMP Google Fonts setup
+  google_fonts: ^6.3.0
+
+  # External links (Google lyrics search, About links)
+  url_launcher: ^6.3.1
+
+  # Album-art picker for metadata edit
+  image_picker: ^1.1.2
+
+  # Home-screen widget bridge
+  home_widget: ^0.7.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+  flutter_launcher_icons: ^0.14.1
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/
+
+flutter_launcher_icons:
+  android: true
+  ios: false
+  image_path: "assets/icon_apps.jpg"
+  # Adaptive icon (Android 8+): foreground = the same art, background = Obsidian Void.
+  adaptive_icon_background: "#0D0F14"
+  adaptive_icon_foreground: "assets/icon_apps.jpg"
+  remove_alpha_ios: true
