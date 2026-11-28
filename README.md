@@ -1,374 +1,204 @@
-# 🎵 Music Orbit
+# 🎵 Music Orbit (Flutter)
 
-> Aplikasi pemutar musik lokal offline-first yang dibangun dengan **Kotlin Multiplatform (KMP)** — satu codebase untuk Android dan iOS.
+> An **offline-first** local music player — migrated from **Kotlin Multiplatform (KMP) / Jetpack Compose** to **Flutter (Dart)**.
+>
+> **Version: 1.1.1** · **Status: Android-first** · iOS **not tested / not updated** (see the iOS section).
 
----
-
-## 📱 Tentang Aplikasi
-
-**Music Orbit** adalah aplikasi pemutar musik modern yang memutar file audio lokal langsung dari penyimpanan perangkat. Semua data disimpan secara lokal — tidak ada server, tidak ada koneksi internet yang diperlukan untuk memutar musik.
-
-Aplikasi ini didesain dengan pengalaman yang berbeda dari pemutar musik kebanyakan: saat dibuka, pengguna langsung disambut oleh **layar pemutar utama** dengan lagu terakhir yang diputar — bukan daftar lagu. Daftar lagu diakses dengan tombol Back, menjadikan pengalaman mendengarkan lebih immersive.
-
-**Seluruh teks antarmuka dalam Bahasa Indonesia.**
+The original KMP sources (`shared/`, `androidApp/`, `iosApp/`) at the repo root are **left untouched**. The Flutter implementation lives separately in this `flutter/` folder.
 
 ---
 
-## ✨ Fitur Utama
+## 📱 About
 
-### 🎧 Pemutaran Musik
-- Memutar file audio lokal: `.mp3`, `.flac`, `.aac`, `.ogg`, `.m4a`
-- Pemutaran latar belakang (background playback) — musik tetap berjalan saat aplikasi diminimize
-- Notifikasi sistem dengan kontrol media (play/pause, next, previous)
-- Kontrol lengkap: Play, Pause, Stop, Previous, Next
-- Seek bar interaktif dengan indikator waktu berjalan dan total durasi
+**Music Orbit** plays local audio files directly from device storage. All data is stored locally — no server, no internet needed to play. The UI is **bilingual**: **English** and **Bahasa Indonesia**.
 
-### 🗂️ Mode Pemutaran
-Beralih antar mode dengan satu ketukan:
-| Ikon | Mode | Deskripsi |
-|------|------|-----------|
-| 🔂 | **Urutan Normal** | Putar berurutan dari awal hingga akhir |
-| 🔀 | **Acak (Shuffle)** | Putar lagu secara acak |
-| 🔁 | **Ulangi 1 Lagu** | Ulangi lagu yang sama terus-menerus |
+**Navigation (matching the current app code, not the old README):** the app opens to **Home (the song list)** after the permission gate; the **Main Player** is reached by tapping a song / the Mini Player, or via the **Back** button. There is no Bottom Navigation Bar — navigation is purely icon-based + Back.
 
-### 🔍 Metadata Presisi
-Scanner membaca **ID3 tags** langsung dari file audio, bukan dari nama file. Nama lagu "Tinggal Kenangan" dan artis "Arya Arjuna" terbaca dengan benar, bukan sebagai `Tinggal_Kenangan_Arya_Arjuna.mp3`.
-- Fallback otomatis: jika tag kosong, nama file diformat (underscore/hyphen → spasi)
-- Menyimpan metadata ke database lokal (SQLDelight)
+---
 
-### 📋 Daftar Musik (Home Screen)
-- Daftar semua musik lokal dalam tampilan yang rapi
-- **Pencarian real-time** berdasarkan judul atau nama artis
-- **Pengurutan** berdasarkan:
-  - Terbaru (berdasarkan tanggal file)
-  - Paling sering diputar
-  - A - Z (judul)
-  - Artis
-- Preferensi pengurutan tersimpan otomatis
+## 🤖 Platform Status (IMPORTANT)
 
-### 🎵 Manajemen Lirik
-- Tampilkan lirik lagu yang tersimpan saat musik diputar
-- Tombol **"Cari Lirik"** — membuka Google Search dengan kata kunci `"Lirik [Judul] [Artis]"` secara otomatis
-- Kolom paste untuk menempelkan lirik dari browser dan menyimpannya **secara offline**
-- Badge `[LIRIK]` ditampilkan pada daftar lagu yang sudah memiliki lirik tersimpan
-- Dukungan file `.lrc` (synced lyrics) — cocokkan nama file audio dengan file `.lrc`
+| Feature | Android | iOS |
+|---------|:-------:|:---:|
+| Playback + background + notification | ✅ implemented & device-tested | ⚠️ **not tested** |
+| Music scanner (MediaStore) + ID3 | ✅ | ❌ (Android-only) |
+| Equalizer (`android.media.audiofx`) | ✅ | ❌ (Android-only) |
+| Home-screen widget | ✅ | ❌ (Android-only) |
+| Draggable notification seek bar | ✅ (Android 11+) | ❌ |
+| Persistent playback resume | ✅ | ⚠️ not tested |
+
+> **All development and testing so far is Android-only**, run on a **physical phone**. The only Android emulator image on the dev machine is an unstable API 37 preview that fails to boot, so it is not used. **The iOS side has not been touched for testing or updates** — `on_audio_query`, the native equalizer, and the widget are unavailable on iOS (the original KMP iOS target was also a stub).
+
+---
+
+## ✨ Features (Android)
+
+### 🎧 Music Playback
+- `.mp3`, `.flac`, `.aac`, `.ogg`, `.m4a` via `just_audio`.
+- **Background playback** — keeps running when minimized / swiped away from recent tasks (`audio_service`).
+- **System notification & lock screen**: Album Art, Title, Artist + **Previous / Play-Pause / Next / Stop (X)**. The Stop (X) control appears only while paused.
+- **Draggable seek bar in the notification** (Android 11+): drag the notification row to seek forward/back.
+
+### 🎚️ Playback Resume (Persistent)
+- Stores **`last_played_song_id` + `last_played_position_ms`** in `SharedPreferences`.
+- Saved on: **pause**, **manual seek**, **every 4 seconds while playing**, and on **background / app close**.
+- On reopening (cold start / after a phone reboot): the last track loads **paused at the saved position** (no autoplay); the footer, Main Player, elapsed time, and seek bar immediately show that position. Press Play → continues right from there.
+- Changing tracks (Next/Prev/tap/auto-complete) → resets the position to `00:00`.
+
+### 🗂️ Playback Modes (single tap, cycles)
+`Sequential → Shuffle → Repeat One → Sequential`. The mode button stays a static circle (no radius morphing / harsh color flip).
+
+### 🔍 Precise Metadata
+The scanner reads MediaStore tags + an ID3 fallback (`audio_metadata_reader`) + filename formatting (underscores/hyphens → spaces). Persisted to SQLite.
+
+### 📋 Song List (Home)
+- Real-time title/artist search (inline header).
+- Sort: **Newest / Most played / A-Z / Artist / Favorites** (auto-saved; every mode uses a **deterministic tiebreaker** so same-artist tracks don't shuffle randomly).
+- **Loading indicator** during the initial scan (never a blank screen).
+- **Pull-to-refresh** to rescan + **auto-prune** of songs whose files were deleted from the File Manager.
+- **Floating Mini Player** at the bottom (opaque background, no bleed-through); tap → Main Player (album-art **Hero morph**).
+
+### 🎵 Lyrics
+- Stored lyrics + **inline edit** (pencil), Save/Cancel offline, real-time.
+- **Search Lyrics** button → Google `"Lirik [Title] [Artist]"`.
+- **`.lrc`** support (timestamps stripped) + `.txt`; **`[LIRIK]`** badge in the list (from a LEFT JOIN on the Lyrics table).
 
 ### 🎚️ Equalizer
-- 5 preset bawaan: **Normal, Pop, Rock, Jazz, Classical**
-- Slider band frekuensi untuk penyesuaian manual secara real-time
-- Toggle aktif/nonaktif
-- Pengaturan tersimpan otomatis
-- Android: menggunakan `android.media.audiofx.Equalizer` terhubung ke session audio ExoPlayer
+- **10 presets**: Normal, Pop, Rock, Jazz, Classical, Dance, Hip-Hop, Vocal, Acoustic, Electronic.
+- Real-time frequency-band sliders + enable toggle.
+- Native `android.media.audiofx.Equalizer` bound to the `just_audio` session via a **MethodChannel**.
 
-### ⚙️ Pengaturan
-- **Bahasa** — pengaturan bahasa antarmuka
-- **Waktu Tidur (Sleep Timer)** — otomatis menghentikan musik setelah: 15, 30, 45, 60 menit
-- **Tema** — Terang / Gelap / Ikuti Sistem
-- **Tentang Aplikasi**
-
-### 📖 Edit Metadata
-- Ketuk ikon pensil ✏️ di layar pemutar utama untuk mengedit **Judul Lagu** dan **Nama Artis**
-- Perubahan langsung tersimpan ke database lokal
+### ⚙️ Settings & More
+- Theme **Light / Dark / System** ("Obsidian Void" / "Titanium Slate" palette, **Sora + Outfit** fonts).
+- **Sleep Timer**: Off / 5 / 15 / 30 / 60 min + **Custom**.
+- **Language**: en / id. **About** (LinkedIn / Email / portfolio).
+- **Favorites** (heart + heart-burst), **edit metadata + change album art** (real-time to Player/Mini/list/notification).
+- **Home-screen widget**: artwork (downsampled) + title/artist + Next/Prev/Play-Pause transport, synced via `home_widget`.
 
 ---
 
-## 🗺️ Navigasi Aplikasi
-
-Aplikasi ini **tidak memiliki Bottom Navigation Bar**. Navigasi murni via ikon dan tombol Back:
+## 🏗️ Architecture (MVVM + Clean, Riverpod)
 
 ```
-Buka Aplikasi
-      │
-      ▼
-┌─────────────────────┐
-│   Main Player       │  ← Layar utama (start destination)
-│  (Layar Pemutar)    │
-│                     │
-│  [Back] ───────────►│──► Home Screen (Daftar Lagu)
-│  [🎚 EQ] ──────────►│──► Equalizer Screen
-│  [🎵 Lirik] ───────►│──► Lyrics Screen
-└─────────────────────┘
-                             │
-                    [⚙️ Settings] ──► Settings Screen
-                                           │
-                                    [Tentang] ──► About Screen
+lib/
+├── main.dart                         # runApp first (instant UI), init audio_service/home_widget after the first frame
+├── app.dart                          # MaterialApp (single navigator) + theme/language + navigatorObservers
+├── core/
+│   ├── theme/  app_colors · app_theme · app_typography   # Obsidian/Titanium, Sora+Outfit
+│   ├── i18n/   app_strings                                 # en/id, port of AppStrings.kt
+│   ├── util/   time_formatter · equalizer_codec · media_image_resolver
+│   ├── constants.dart · route_observer.dart
+├── domain/
+│   ├── model/      song · song_data · lyrics · playback_state · play_mode · sort_order · queue_item
+│   ├── repository/ song_repository · lyrics_repository · preferences_repository (interfaces)
+│   └── usecase/    get_songs · get_sorted_songs · scan_music · get_lyrics · save_lyrics
+├── data/
+│   ├── db/         database_helper (sqflite, memoized open + busy_timeout) · db_change_bus
+│   ├── repository/ song · lyrics · preferences (impl)
+│   └── platform/   music_scanner (on_audio_query, async I/O) · orbit_audio_handler (just_audio+audio_service, tag-based id)
+│                   equalizer_engine (MethodChannel) · now_playing_widget_bridge (home_widget)
+└── presentation/
+    ├── providers.dart                # equivalent of Koin SharedModule + AndroidModule
+    ├── controllers/                  # PlayerController · HomeController · EqualizerController · LyricsController · SettingsController
+    ├── navigation/app_router.dart    # routes + opaque slide transition (320ms)
+    ├── screen/                       # permission · home · main_player · equalizer · lyrics · settings · about
+    └── widgets/                      # orbit_background (RepaintBoundary+pause) · glass_card · album_art_image · mini_player · seek_bar_section · lyrics_badge · heart_burst · pressable
 ```
 
-**Mini Player** tampil mengambang di bagian bawah Home Screen saat musik sedang diputar — menampilkan judul lagu, album art kecil, tombol Stop dan Next. Ketuk Mini Player untuk kembali ke layar pemutar utama.
-
----
-
-## 🏗️ Arsitektur
-
-Music Orbit dibangun dengan **Kotlin Multiplatform (KMP)** — satu shared codebase untuk domain logic, database, dan repository, sementara implementasi platform-specific (audio, scanner, equalizer) menggunakan mekanisme `expect/actual`.
-
 ```
-┌─────────────────────────────────────────────────────┐
-│                   androidApp/                        │
-│  Compose UI · Navigation · Koin · ViewModels         │
-├─────────────────────────────────────────────────────┤
-│                    iosApp/                           │
-│  SwiftUI entry · Compose Multiplatform (stub)        │
-├─────────────────────────────────────────────────────┤
-│                   shared/                            │
-│  ┌─────────────────────────────────────────────┐    │
-│  │ commonMain                                  │    │
-│  │  Domain Models · Repository Interfaces      │    │
-│  │  Use Cases · SQLDelight DB · Koin SharedMod │    │
-│  │  expect: AudioPlayer, MusicScanner, EQ      │    │
-│  ├─────────────────────────────────────────────┤    │
-│  │ androidMain                                 │    │
-│  │  actual AudioPlayer  → Media3 ExoPlayer     │    │
-│  │  actual MusicScanner → MediaStore + ID3     │    │
-│  │  actual EqualizerEngine → AudioEffect API   │    │
-│  ├─────────────────────────────────────────────┤    │
-│  │ iosMain                                     │    │
-│  │  actual AudioPlayer  → AVFoundation (stub)  │    │
-│  │  actual MusicScanner → UIDocumentPicker     │    │
-│  │  actual EqualizerEngine → AVAudioUnitEQ     │    │
-│  └─────────────────────────────────────────────┘    │
-└─────────────────────────────────────────────────────┘
-```
-
-### Design Pattern: MVVM + Clean Architecture
-
-```
-Compose UI  →  ViewModel  →  Use Case  →  Repository  →  SQLDelight / Settings
-                                                    ↕
-                                          expect/actual Platform APIs
+UI (Consumer) → Controller (StateNotifier) → UseCase → Repository → sqflite / shared_preferences
+                                          ↕
+                     Platform (just_audio / audio_service / MethodChannel EQ / on_audio_query / home_widget)
 ```
 
 ---
 
 ## 🛠️ Tech Stack
 
-| Kategori | Library | Versi |
-|----------|---------|-------|
-| **Language** | Kotlin Multiplatform | 2.0.21 |
-| **UI** | Jetpack Compose (Material 3) | BOM 2024.12.01 |
-| **DI** | Koin Multiplatform | 4.0.0 |
-| **Database** | SQLDelight | 2.0.2 |
-| **Preferences** | Multiplatform Settings (russhwolf) | 1.2.0 |
-| **Audio (Android)** | AndroidX Media3 / ExoPlayer | 1.5.1 |
-| **Image Loading** | Coil | 2.7.0 |
-| **Navigation** | Navigation Compose | 2.8.5 |
-| **Permissions** | Accompanist Permissions | 0.36.0 |
-| **Coroutines** | Kotlinx Coroutines | 1.9.0 |
-| **Testing** | Kotest + Property-Based Testing | 5.9.1 |
-| **Build** | Gradle KTS + Version Catalog | 8.11.1 |
-| **Min SDK** | Android 7.0 (API 24) | — |
-| **Target SDK** | Android 15 (API 35) | — |
+| Category | Package |
+|----------|---------|
+| Language | Dart (Flutter 3.47 stable) |
+| State management | `flutter_riverpod` |
+| Audio + notification | `just_audio` + `audio_service` |
+| Scanner & ID3 | `on_audio_query` + `audio_metadata_reader` |
+| Database | `sqflite` (schema identical to the original SQLDelight) |
+| Preferences | `shared_preferences` |
+| Equalizer | MethodChannel → `android.media.audiofx.Equalizer` |
+| Fonts | `google_fonts` (Sora + Outfit) |
+| Permissions | `permission_handler` |
+| Home-screen widget | `home_widget` + native AppWidgetProvider (RemoteViews) |
+| Launcher icon | `flutter_launcher_icons` (source `assets/icon_apps.jpg`) |
+| Other | `url_launcher`, `image_picker` |
+
+Min SDK **26**, target SDK follows Flutter (Android 15 / compileSdk 36). Android package: `com.musicorbit.musicorbit`.
 
 ---
 
-## 📁 Struktur Project
-
-```
-musicorbit/
-├── shared/                          # KMP shared module
-│   └── src/
-│       ├── commonMain/
-│       │   ├── kotlin/com/musicorbit/
-│       │   │   ├── di/              # Koin SharedModule
-│       │   │   ├── domain/
-│       │   │   │   ├── model/       # Song, Lyrics, PlaybackState, PlayMode, SortOrder
-│       │   │   │   ├── repository/  # Interface: SongRepository, LyricsRepository, PreferencesRepository
-│       │   │   │   └── usecase/     # GetSongsUseCase, ScanMusicUseCase, dll.
-│       │   │   ├── data/
-│       │   │   │   ├── db/          # DatabaseDriverFactory (expect)
-│       │   │   │   └── repository/  # Implementasi repository
-│       │   │   └── platform/        # expect: AudioPlayer, MusicScanner, EqualizerEngine
-│       │   └── sqldelight/          # MusicOrbitDatabase.sq (schema + queries)
-│       ├── androidMain/             # actual: Media3, MediaStore, AudioEffect
-│       └── iosMain/                 # actual stubs: AVFoundation, UIDocumentPicker
-│
-├── androidApp/                      # Android application module
-│   └── src/main/
-│       ├── java/com/musicorbit/android/
-│       │   ├── MusicOrbitApp.kt     # Application + Koin init
-│       │   ├── MainActivity.kt
-│       │   ├── di/AndroidModule.kt  # Koin: SqlDriver, AudioPlayer, ViewModels
-│       │   ├── service/MusicService.kt
-│       │   └── ui/
-│       │       ├── navigation/      # AppNavGraph, Screen
-│       │       ├── screen/          # player, home, lyrics, equalizer, settings, about
-│       │       ├── components/      # AlbumArtImage, MiniPlayer, LyricsBadge, SeekBar
-│       │       ├── theme/           # Material 3 Theme, Typography
-│       │       └── util/            # TimeFormatter, PermissionHandler
-│       └── res/
-│
-├── iosApp/                          # iOS entry point (Swift)
-│   └── iosApp/
-│       ├── iOSApp.swift
-│       └── ContentView.swift
-│
-├── gradle/
-│   ├── libs.versions.toml           # Version catalog
-│   └── wrapper/
-├── build.gradle.kts                 # Root project
-├── settings.gradle.kts
-└── gradle.properties
-```
-
----
-
-## 🚀 Cara Menjalankan
-
-### Prasyarat
-
-- **Android Studio** Ladybug (2024.2.1) atau lebih baru
-- **JDK 17**
-- **Android SDK** API 24–35
-- **Gradle** 8.11.1 (dikelola otomatis oleh wrapper)
-
-### Android
-
-1. Clone repository:
-   ```bash
-   git clone https://github.com/yourusername/musicorbit.git
-   cd musicorbit
-   ```
-
-2. Buka di **Android Studio** → `File > Open` → pilih folder `musicorbit`
-
-3. Tunggu Gradle sync selesai
-
-4. Jalankan konfigurasi `androidApp` ke emulator atau perangkat fisik:
-   ```
-   Run > Run 'androidApp'
-   ```
-
-5. Izinkan akses media saat diminta pertama kali
-
-### iOS (via CI/CD)
-
-Build iOS dilakukan melalui **GitHub Actions** dengan `macos-latest` runner (memerlukan Xcode). Tidak dapat di-build langsung di Windows.
-
-Konfigurasi workflow: `.github/workflows/build-ios.yml` *(tambahkan sendiri)*
-
-```yaml
-jobs:
-  build-ios:
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          java-version: '17'
-          distribution: 'temurin'
-      - name: Build shared framework
-        run: ./gradlew :shared:assembleReleaseXCFramework
-      - name: Build iOS app
-        run: xcodebuild -project iosApp/iosApp.xcodeproj ...
-```
-
----
-
-## 🗃️ Database Schema
-
-SQLDelight menghasilkan type-safe Kotlin queries dari skema SQL berikut:
+## 🗃️ Database Schema (identical to the original SQLDelight)
 
 ```sql
--- Tabel utama lagu
 CREATE TABLE Song (
-    id          INTEGER NOT NULL PRIMARY KEY,
-    title       TEXT    NOT NULL,
-    artist      TEXT    NOT NULL,
-    album       TEXT    NOT NULL,
-    duration    INTEGER NOT NULL,          -- milidetik
-    filePath    TEXT    NOT NULL,
-    albumArtUri TEXT,
-    playCount   INTEGER NOT NULL DEFAULT 0,
-    dateAdded   INTEGER NOT NULL           -- epoch milidetik
+    id INTEGER PRIMARY KEY, title TEXT NOT NULL, artist TEXT NOT NULL, album TEXT NOT NULL,
+    duration INTEGER NOT NULL, filePath TEXT NOT NULL, albumArtUri TEXT,
+    playCount INTEGER NOT NULL DEFAULT 0, dateAdded INTEGER NOT NULL
 );
-
--- Tabel lirik (one-to-one dengan Song)
 CREATE TABLE Lyrics (
-    songId     INTEGER NOT NULL PRIMARY KEY REFERENCES Song(id) ON DELETE CASCADE,
-    lyricsText TEXT    NOT NULL,
-    hasLrc     INTEGER NOT NULL DEFAULT 0   -- 0=false, 1=true
+    songId INTEGER PRIMARY KEY REFERENCES Song(id) ON DELETE CASCADE,
+    lyricsText TEXT NOT NULL, hasLrc INTEGER NOT NULL DEFAULT 0
 );
 ```
+Favorites are stored in preferences as a comma-separated id list (not a DB column).
+
+## 🔑 Stored preferences
+`last_played_song_id`, `last_played_position_ms`, `sort_order`, `play_mode`, `theme`, `language`, `sleep_timer`, `eq_preset`, `eq_bands`, `eq_enabled`, `favorites`.
 
 ---
 
-## 🔑 Preferensi yang Tersimpan
+## 🚀 Getting Started (Android)
 
-Semua preferensi disimpan secara lokal menggunakan **Multiplatform Settings** (SharedPreferences pada Android):
-
-| Key | Tipe | Default | Keterangan |
-|-----|------|---------|------------|
-| `last_played_song_id` | Long | — | ID lagu terakhir diputar |
-| `sort_order` | String | `DATE_ADDED` | Urutan daftar lagu |
-| `play_mode` | String | `SEQUENTIAL` | Mode pemutaran |
-| `theme` | String | `SYSTEM` | Tema tampilan |
-| `language` | String | `id` | Bahasa antarmuka |
-| `sleep_timer` | Int | `0` | Durasi sleep timer (menit) |
-| `eq_preset` | String | `Normal` | Preset equalizer aktif |
-| `eq_bands` | String | `[]` | Level tiap band (JSON array) |
-| `eq_enabled` | Boolean | `false` | Status aktif equalizer |
-
----
-
-## 📱 Screenshots
-
-> *Screenshots akan ditambahkan setelah build pertama selesai.*
-
-| Main Player | Home Screen | Equalizer |
-|-------------|-------------|-----------|
-| *(soon)* | *(soon)* | *(soon)* |
-
----
-
-## 🧪 Testing
-
-Project menggunakan **Kotest** dengan **Property-Based Testing (PBT)** untuk memvalidasi correctness properties:
-
-| Property | Deskripsi |
-|----------|-----------|
-| **P1** Metadata Non-Empty | Scanner selalu menghasilkan title dan artist yang tidak kosong |
-| **P2** DB Round-Trip | Song yang di-upsert dapat dibaca kembali dengan data identik |
-| **P3** Play Mode Cycle | Cyclic 3× selalu kembali ke mode awal |
-| **P4** Search Correctness | Filter menghasilkan semua dan hanya lagu yang cocok (no false positive/negative) |
-| **P5** Sort Ordering | Daftar tersortir memenuhi ordering predicate untuk setiap pasangan berdekatan |
-| **P6** Lyrics Persistence | Lirik yang disimpan terbaca identik; badge `[LIRIK]` konsisten dengan data |
-| **P7** Settings Round-Trip | Semua preferensi yang ditulis terbaca kembali dengan nilai identik |
-| **P8** EQ Band Level | Level band yang di-set terbaca kembali dengan nilai yang sama |
-
-Jalankan unit tests:
 ```bash
-./gradlew :androidApp:test
-./gradlew :shared:jvmTest
+cd flutter
+flutter pub get
+flutter run            # physical Android device / emulator (API 26+)
+flutter build apk --debug
+flutter build apk --release
 ```
+- Grant media access when prompted (the permission gate requests it automatically).
+- **A physical phone over USB is recommended** — the API 37 emulator on the dev machine fails to boot.
+
+### iOS — NOT tested / NOT updated
+`just_audio` + `audio_service` + `sqflite` + `shared_preferences` are theoretically available on iOS, **but**:
+- The scanner (`on_audio_query`) and Equalizer (`audiofx`) are **Android-only**.
+- `home_widget` (widget) is **Android-only**.
+- iOS background audio requires *Background Modes → Audio* in Xcode.
+- **No iOS runtime testing has been done.** iOS support should be considered **incomplete / unverified**.
 
 ---
 
-## 👨‍💻 Developer
+## 🧪 Verification (Android)
 
-**M. Juffri Siregar (Jufry Siregar) — Universitas Potensi Utama '19 — Informatika**
+- `flutter analyze` → **0 errors** (only info-level `surfaceVariant`/`background` deprecations remain, kept intentionally so the color tokens match KMP exactly).
+- `flutter test` → passing.
+- `flutter build apk --debug` → **SUCCESS**, `versionName 1.1.1` (~185 MB).
+- Most behaviors have been device-tested on a **physical Android phone** (stable footer during sort, resume, widget, notification seek bar, transitions).
 
-[![LinkedIn](https://img.shields.io/badge/LinkedIn-0A66C2?style=flat&logo=linkedin&logoColor=white)](https://www.linkedin.com/in/mjuffrisiregar/)
-[![Email](https://img.shields.io/badge/Email-EA4335?style=flat&logo=gmail&logoColor=white)](mailto:mjuffrisiregar@gmail.com)
-[![Portfolio](https://img.shields.io/badge/Portfolio-000000?style=flat&logo=vercel&logoColor=white)](https://mjs-portofolio.vercel.app/)
+### Android technical notes (AGP 8 + audio_service)
+- **Gradle shim** for the unmaintained `on_audio_query_android` 1.1.0 plugin (needs `namespace`, JVM target 17, `compileSdk` 36) — applied via a `subprojects { afterEvaluate { ... } }` reflection block in `android/build.gradle.kts`. **No Dart code was changed** for this.
+- **audio_service**: `MainActivity` extends `AudioServiceActivity`; the manifest declares `<service com.ryanheise.audioservice.AudioService>` + `MediaButtonReceiver`; `androidNotificationOngoing: true` requires `androidStopForegroundOnPause: true`.
+- **home_widget**: the provider class lives in the `.widget` subpackage, so refresh uses `qualifiedAndroidName` (fully-qualified name), not `androidName`.
 
 ---
 
-## 📄 Lisensi
+## 📄 License
 
 ```
 Copyright (c) 2024 MJS — Universitas Potensi Utama
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so.
+MIT-style permission (see the original KMP README).
 ```
 
 ---
 
 <div align="center">
   <sub>M. Juffri Siregar (Jufry Siregar) - Universitas Potensi Utama '19 - Informatika</sub><br>
-  <sub>v1.0.0</sub>
+  <sub>v1.1.1 — Flutter port (Android)</sub>
 </div>
