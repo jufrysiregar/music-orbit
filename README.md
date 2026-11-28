@@ -185,5 +185,5 @@ MIT-style permission (see the original KMP README).
 
 ---
 
-<center> M. Juffri Siregar (Jufry Siregar) - Universitas Potensi Utama '19 - Informatika 
-<p> v1.1.1 — Flutter port (Android) </p> </center>
+<align:center> M. Juffri Siregar (Jufry Siregar) - Universitas Potensi Utama '19 - Informatika 
+<p> v1.1.1 — Flutter port (Android) </p> </align:center>
