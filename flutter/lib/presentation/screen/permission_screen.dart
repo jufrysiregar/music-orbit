@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import '../../core/theme/app_colors.dart';
+import '../../data/platform/platform_bootstrap.dart';
 import '../controllers/settings_controller.dart';
 import '../navigation/app_router.dart';
 import '../providers.dart';
@@ -34,21 +35,43 @@ class _PermissionGateState extends ConsumerState<PermissionGate> {
   }
 
   Future<void> _request() async {
-    var audio = await Permission.audio.request();
-    if (!audio.isGranted) {
-      // Older Android (<13): READ_MEDIA_AUDIO maps to storage.
-      audio = await Permission.storage.request();
+    bool granted = false;
+    bool deniedPermanent = false;
+    try {
+      var audio = await Permission.audio.request();
+      if (!audio.isGranted) {
+        // Older Android (<= 12): READ_MEDIA_AUDIO maps to storage.
+        audio = await Permission.storage.request();
+      }
+      granted = audio.isGranted;
+      deniedPermanent = audio.isPermanentlyDenied;
+
+      if (granted) {
+        // Ask for notifications once (POST_NOTIFICATIONS) — safe, non-blocking.
+        try {
+          await Permission.notification.request();
+        } catch (_) {}
+      }
+    } catch (e) {
+      debugPrint('[PermissionGate] request failed: $e');
+      granted = false;
     }
-    if (audio.isGranted) {
-      // Ask for notifications once (non-blocking), then reveal the app.
-      Permission.notification.request().ignore();
+
+    if (granted) {
+      // Now that audio access is confirmed, start the heavy platform services (foreground
+      // media service / notification, widget bridge). Doing this BEFORE grant could crash.
+      try {
+        await initPlatformServices(ref.read(audioHandlerProvider));
+      } catch (e) {
+        debugPrint('[PermissionGate] platform init failed: $e');
+      }
       if (!mounted) return;
       setState(() => _audioGranted = true);
       // Replace the gate with Home on the shared navigator.
       Navigator.of(context).pushNamedAndRemoveUntil(Routes.home, (_) => false);
     } else {
       if (!mounted) return;
-      setState(() => _permanentlyDenied = audio.isPermanentlyDenied);
+      setState(() => _permanentlyDenied = deniedPermanent);
     }
   }
 

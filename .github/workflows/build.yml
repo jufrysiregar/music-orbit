@@ -1,4 +1,4 @@
-name: Build Music Orbit (Android)
+name: Build Music Orbit (Flutter Android)
 
 on:
   push:
@@ -8,43 +8,50 @@ on:
 
 jobs:
   build-android:
-    name: Build Android APK
+    name: Build Flutter Android APK
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
 
+      # Flutter's Android build needs a JDK.
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
           java-version: '17'
 
-      # ubuntu-latest already ships with the Android SDK.
-      # We just need to point Gradle at it via local.properties.
-      - name: Write local.properties
-        run: echo "sdk.dir=$ANDROID_HOME" > local.properties
-
-      - name: Cache Gradle & dependencies
-        uses: actions/cache@v4
+      # Installs the Flutter SDK (stable channel) and caches it.
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
         with:
-          path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-          key: gradle-${{ runner.os }}-${{ hashFiles('**/*.gradle.kts', '**/libs.versions.toml', '**/gradle-wrapper.properties') }}
-          restore-keys: |
-            gradle-${{ runner.os }}-
+          channel: stable
+          cache: true
 
-      - name: Grant execute permission for gradlew
-        run: chmod +x ./gradlew
+      - name: Show Flutter version
+        run: flutter --version
 
-      - name: Build APK (Debug)
-        run: ./gradlew :androidApp:assembleDebug --no-daemon
+      # The Flutter project lives in the `flutter/` subfolder of the repo.
+      - name: Install dependencies
+        working-directory: flutter
+        run: flutter pub get
+
+      - name: Analyze
+        working-directory: flutter
+        run: flutter analyze
+
+      - name: Run tests
+        working-directory: flutter
+        run: flutter test
+
+      - name: Build APK (Release)
+        working-directory: flutter
+        run: flutter build apk --release
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: music-orbit-debug-apk
-          path: androidApp/build/outputs/apk/debug/androidApp-debug.apk
+          name: music-orbit-release-apk
+          path: flutter/build/app/outputs/flutter-apk/app-release.apk
           retention-days: 7

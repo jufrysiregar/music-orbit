@@ -29,6 +29,15 @@ android {
             // TODO: Add your own signing config for the release build.
             // Signing with the debug keys for now, so `flutter run --release` works.
             signingConfig = signingConfigs.getByName("debug")
+            // Enable R8 shrinking but keep the reflectively-loaded plugin classes
+            // (audio_service / on_audio_query / home_widget / widget receivers) so the
+            // release APK does not crash on install/launch when a class is stripped.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
         }
     }
 }

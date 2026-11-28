@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:audio_metadata_reader/audio_metadata_reader.dart';
 import 'package:on_audio_query/on_audio_query.dart';
+import 'package:permission_handler/permission_handler.dart';
 
 import '../../domain/model/lyrics.dart';
 import '../../domain/model/song_data.dart';
@@ -15,19 +16,40 @@ class MusicScanner {
 
   final OnAudioQuery _query;
 
+  /// Single-flight guard: `on_audio_query` stores a single global method-channel reply
+  /// (`PluginProvider.result()`), so two overlapping `querySongs` calls double-submit it and
+  /// crash the process with IllegalStateException("Reply already submitted"). We never let a
+  /// scan run while another is in flight.
+  bool _scanning = false;
+
   static const String _unknownArtist = 'Artis tidak diketahui';
   static const String _unknownAlbum = 'Album tidak diketahui';
 
-  /// Returns the scanned songs, or **null** if the scan errored (e.g. permission lost /
-  /// transient MediaStore failure). Callers must NOT prune the DB when this is null, so a
-  /// temporary failure never wipes the whole library.
-  Future<List<SongData>?> scanAudioFiles() async {
+  /// True only when the OS audio permission is actually granted (READ_MEDIA_AUDIO on
+  /// Android 13+, READ_EXTERNAL_STORAGE on <= 12). Never queries MediaStore before this.
+  Future<bool> _hasAudioPermission() async {
     try {
-      // Permissions are requested by the gate; ensure they are granted before querying.
-      if (!await _query.permissionsStatus()) {
-        await _query.permissionsRequest();
-      }
+      if (await Permission.audio.isGranted) return true;
+      if (await Permission.storage.isGranted) return true;
+      return false;
+    } catch (_) {
+      return false;
+    }
+  }
 
+  /// Returns the scanned songs, or **null** if permission is missing or the scan errored
+  /// (e.g. transient MediaStore failure). Callers must NOT prune the DB when this is null.
+  Future<List<SongData>?> scanAudioFiles() async {
+    // Do not touch on_audio_query until audio access is truly granted.
+    if (!await _hasAudioPermission()) return null;
+    if (_scanning) return null; // single-flight (see above)
+
+    _scanning = true;
+    try {
+      // NOTE: we deliberately do NOT call _query.permissionsStatus()/permissionsRequest() here.
+      // Those are separate method-channel calls sharing the same static reply object as
+      // querySongs; overlapping them is what triggers the fatal "Reply already submitted".
+      // Permission is already granted by the gate, so we query directly.
       final files = await _query.querySongs(
         sortType: SongSortType.DATE_ADDED,
         orderType: OrderType.DESC_OR_GREATER,
@@ -80,6 +102,8 @@ class MusicScanner {
       return results;
     } catch (_) {
       return null; // scan failed -> caller must skip pruning
+    } finally {
+      _scanning = false;
     }
   }
 
