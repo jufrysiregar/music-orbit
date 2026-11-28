@@ -6,7 +6,9 @@ import android.content.Intent
 import android.media.audiofx.Equalizer
 import android.net.Uri
 import android.os.Build
+import android.os.PowerManager
 import android.provider.MediaStore
+import android.provider.Settings
 import android.util.Base64
 import com.ryanheise.audioservice.AudioServiceActivity
 import io.flutter.plugin.common.MethodCall
@@ -58,6 +60,52 @@ class MainActivity : AudioServiceActivity() {
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "musicorbit/equalizer")
             .setMethodCallHandler { call, result -> handleEqualizer(call, result) }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "musicorbit/power")
+            .setMethodCallHandler { call, result -> handlePower(call, result) }
+    }
+
+    /**
+     * Battery-optimization exemption. On aggressive OEM ROMs (Xiaomi/MIUI and friends)
+     * the system freezes the app when the screen turns off UNLESS the app is exempted
+     * from battery optimization — this is the usual reason "music dies on lock screen"
+     * even with a correct media foreground service.
+     */
+    private fun handlePower(call: MethodCall, result: MethodChannel.Result) {
+        when (call.method) {
+            "isIgnoringBatteryOptimizations" -> {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+                    result.success(pm.isIgnoringBatteryOptimizations(packageName))
+                } else {
+                    result.success(true)
+                }
+            }
+            "requestIgnoreBatteryOptimizations" -> {
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
+                    result.success(false)
+                    return
+                }
+                // Preferred: the single-app "ignore battery optimizations" dialog.
+                val opened = runCatching {
+                    startActivity(
+                        Intent(
+                            Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                            Uri.parse("package:$packageName")
+                        ).apply { flags = Intent.FLAG_ACTIVITY_NEW_TASK }
+                    )
+                }.isSuccess ||
+                    // Fallback ROMs that block the direct dialog: open the global list.
+                    runCatching {
+                        startActivity(
+                            Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                                .apply { flags = Intent.FLAG_ACTIVITY_NEW_TASK }
+                        )
+                    }.isSuccess
+                result.success(opened)
+            }
+            else -> result.notImplemented()
+        }
     }
 
     private fun handleMedia(context: Context, call: MethodCall, result: MethodChannel.Result) {

@@ -2,6 +2,7 @@ import 'package:audio_service/audio_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:home_widget/home_widget.dart';
 
+import 'battery_opt.dart';
 import 'now_playing_widget_bridge.dart';
 import 'orbit_audio_handler.dart';
 
@@ -30,6 +31,8 @@ Future<void> initPlatformServices(OrbitAudioHandler handler) async {
         androidNotificationChannelName: 'Playback',
         androidNotificationOngoing: true,
         // audio_service asserts ongoing==true requires stopForegroundOnPause==true.
+        // Semantics: the foreground service + ongoing notification stay ACTIVE the whole
+        // time the playback state reports playing==true; it only demotes once PAUSED.
         androidStopForegroundOnPause: true,
         androidNotificationIcon: 'drawable/ic_stat_music',
       ),
@@ -38,4 +41,8 @@ Future<void> initPlatformServices(OrbitAudioHandler handler) async {
   } catch (e, s) {
     debugPrint('[bootstrap] audio_service init failed (continuing without media notification): $e\n$s');
   }
+
+  // OEM power managers (Xiaomi/MIUI etc.) freeze the app on screen-off unless it is
+  // exempted from battery optimization — ask exactly once, non-blocking.
+  maybePromptBatteryExemption();
 }

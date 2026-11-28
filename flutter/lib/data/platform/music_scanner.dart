@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:audio_metadata_reader/audio_metadata_reader.dart';
@@ -16,11 +17,12 @@ class MusicScanner {
 
   final OnAudioQuery _query;
 
-  /// Single-flight guard: `on_audio_query` stores a single global method-channel reply
-  /// (`PluginProvider.result()`), so two overlapping `querySongs` calls double-submit it and
-  /// crash the process with IllegalStateException("Reply already submitted"). We never let a
-  /// scan run while another is in flight.
-  bool _scanning = false;
+  /// Single-flight MUTEX for the native `querySongs` call. `on_audio_query` stores one
+  /// global method-channel reply object, so two overlapping `querySongs` calls submit the
+  /// reply twice and crash the process with IllegalStateException("Reply already submitted").
+  /// STATIC (not per-instance) because the plugin-side reply slot is global. A second caller
+  /// simply AWAITS the in-flight query instead of touching the channel again.
+  static Completer<List<SongModel>?>? _ongoingQuery;
 
   static const String _unknownArtist = 'Artis tidak diketahui';
   static const String _unknownAlbum = 'Album tidak diketahui';
@@ -37,14 +39,14 @@ class MusicScanner {
     }
   }
 
-  /// Returns the scanned songs, or **null** if permission is missing or the scan errored
-  /// (e.g. transient MediaStore failure). Callers must NOT prune the DB when this is null.
-  Future<List<SongData>?> scanAudioFiles() async {
-    // Do not touch on_audio_query until audio access is truly granted.
-    if (!await _hasAudioPermission()) return null;
-    if (_scanning) return null; // single-flight (see above)
+  /// Runs `querySongs` under the shared mutex. Returns the song list, or **null** on
+  /// failure / cancellation — callers must treat null as "skip, do not prune".
+  Future<List<SongModel>?> _querySongsLocked() async {
+    final ongoing = _ongoingQuery;
+    if (ongoing != null) return ongoing.future; // await the in-flight native query
 
-    _scanning = true;
+    final completer = Completer<List<SongModel>?>();
+    _ongoingQuery = completer;
     try {
       // NOTE: we deliberately do NOT call _query.permissionsStatus()/permissionsRequest() here.
       // Those are separate method-channel calls sharing the same static reply object as
@@ -54,6 +56,25 @@ class MusicScanner {
         sortType: SongSortType.DATE_ADDED,
         orderType: OrderType.DESC_OR_GREATER,
       );
+      completer.complete(files);
+      return files;
+    } catch (_) {
+      completer.complete(null);
+      return null;
+    } finally {
+      _ongoingQuery = null;
+    }
+  }
+
+  /// Returns the scanned songs, or **null** if permission is missing or the scan errored
+  /// (e.g. transient MediaStore failure). Callers must NOT prune the DB when this is null.
+  Future<List<SongData>?> scanAudioFiles() async {
+    // Do not touch on_audio_query until audio access is truly granted.
+    if (!await _hasAudioPermission()) return null;
+
+    try {
+      final files = await _querySongsLocked();
+      if (files == null) return null; // native scan failed -> caller must skip pruning
 
       final results = <SongData>[];
       for (final f in files) {
@@ -102,8 +123,6 @@ class MusicScanner {
       return results;
     } catch (_) {
       return null; // scan failed -> caller must skip pruning
-    } finally {
-      _scanning = false;
     }
   }
 

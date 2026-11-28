@@ -6,9 +6,11 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.util.Log
 import android.widget.RemoteViews
 import com.musicorbit.musicorbit.MainActivity
 import com.musicorbit.musicorbit.R
@@ -52,6 +54,15 @@ class MusicWidgetReceiver : AppWidgetProvider() {
         private const val KEY_BTN_BG = "mo_btn_bg"
 
         fun updateWidget(context: Context, mgr: AppWidgetManager, widgetId: Int) {
+            // Any failure here must NEVER crash the launcher / receiver process.
+            try {
+                updateWidgetInternal(context, mgr, widgetId)
+            } catch (t: Throwable) {
+                Log.e("MusicWidget", "updateWidget failed", t)
+            }
+        }
+
+        private fun updateWidgetInternal(context: Context, mgr: AppWidgetManager, widgetId: Int) {
             val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             val hasSong = prefs.getBoolean(KEY_HAS_SONG, false)
             val title = if (hasSong) prefs.getString(KEY_TITLE, "") ?: "Music Orbit" else "Music Orbit"
@@ -63,11 +74,15 @@ class MusicWidgetReceiver : AppWidgetProvider() {
             views.setTextViewText(R.id.widget_artist, artist)
 
             // Theme colors pushed from Dart (ARGB ints). Fall back to readable defaults.
-            val bg = prefs.getInt(KEY_BG, 0xFF12151C.toInt())
-            val titleColor = prefs.getInt(KEY_TEXT, 0xFFFFFFFF.toInt())
-            val artistColor = prefs.getInt(KEY_TEXT2, 0xFFB8B5C9.toInt())
-            val iconColor = prefs.getInt(KEY_ICON, 0xFF00F0FF.toInt())
-            val btnBg = prefs.getInt(KEY_BTN_BG, 0xFF2A3140.toInt())
+            // NOTE: home_widget writes Dart ints into SharedPreferences as **Long** (ARGB
+            // values exceed Int.MAX_VALUE), so prefs.getInt(...) throws ClassCastException
+            // ("Long cannot be cast to Integer") and force-closes the widget. Read them
+            // through the type-safe helper instead.
+            val bg = prefs.getSafeInt(KEY_BG, 0xFF12151C.toInt())
+            val titleColor = prefs.getSafeInt(KEY_TEXT, 0xFFFFFFFF.toInt())
+            val artistColor = prefs.getSafeInt(KEY_TEXT2, 0xFFB8B5C9.toInt())
+            val iconColor = prefs.getSafeInt(KEY_ICON, 0xFF00F0FF.toInt())
+            val btnBg = prefs.getSafeInt(KEY_BTN_BG, 0xFF2A3140.toInt())
 
             views.setInt(R.id.widget_root, "setBackgroundColor", bg)
             views.setInt(R.id.album_art, "setBackgroundColor", btnBg)
@@ -108,6 +123,21 @@ class MusicWidgetReceiver : AppWidgetProvider() {
             views.setOnClickPendingIntent(R.id.btn_next, controlPending(context, WidgetActionReceiver.ACTION_NEXT, 103))
 
             mgr.updateAppWidget(widgetId, views)
+        }
+
+        /**
+         * Type-safe numeric read from SharedPreferences: `home_widget` stores Dart ints as
+         * **Long**, older code may have stored Int, and a string is tolerated too — none of
+         * them may throw ClassCastException back into the widget update path.
+         */
+        private fun SharedPreferences.getSafeInt(key: String, defaultValue: Int = 0): Int {
+            val value = all[key] ?: return defaultValue
+            return when (value) {
+                is Int -> value
+                is Long -> value.toInt()
+                is String -> value.toIntOrNull() ?: defaultValue
+                else -> defaultValue
+            }
         }
 
         /** Decode a content:// or file album-art URI into a downscaled bitmap; null on failure. */
