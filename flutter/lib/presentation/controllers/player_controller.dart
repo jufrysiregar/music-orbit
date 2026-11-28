@@ -44,11 +44,18 @@ class PlayerController extends StateNotifier<PlaybackState> {
   /// while the Home list is re-sorted (index churn would otherwise show the wrong song).
   Map<int, Song> _songById = <int, Song>{};
   int? _lastRecordedId;
+  DateTime? _lastRecordedAt;
 
   /// The single source of truth for "which song is shown in the footer / Main Player".
   /// It is ONLY changed by explicit user actions (tap a song, Next/Prev) or a genuine
   /// auto-advance (track completed). It is NEVER derived from list index, scroll, or sort.
   int? _currentSongId;
+
+  /// While a queue reorder (from a sort change) is running, just_audio's currentIndexStream
+  /// fires transiently as items move. Suppress currentSong updates during that window so the
+  /// footer never flickers through wrong songs; the active track is restored from
+  /// [_currentSongId] afterwards.
+  bool _suppressIndexUpdate = false;
 
   void _setQueue(List<Song> songs) {
     _queue = songs;
@@ -79,8 +86,18 @@ class PlayerController extends StateNotifier<PlaybackState> {
 
   // ── record a track as played exactly once ──────────────────────────────────
   void _recordPlayback(Song song) {
-    if (song.id == _lastRecordedId) return;
+    // A single play action fires _recordPlayback from more than one path (e.g. playFromQueue
+    // AND the currentIndexStream). Debounce SAME-song repeats that arrive within 2 s so one
+    // listen counts once — but a deliberate replay of the same track after that window
+    // (same day or days later) is still counted, so playCount keeps accumulating permanently.
+    final now = DateTime.now();
+    if (_lastRecordedId == song.id &&
+        _lastRecordedAt != null &&
+        now.difference(_lastRecordedAt!) < const Duration(seconds: 2)) {
+      return;
+    }
     _lastRecordedId = song.id;
+    _lastRecordedAt = now;
     _songs.incrementPlayCount(song.id);
     _prefs.saveLastPlayedSongId(song.id);
     // A brand-new track always starts from 00:00; the resume position is re-saved as it plays.
@@ -204,6 +221,8 @@ class PlayerController extends StateNotifier<PlaybackState> {
     // moves items and can fire currentIndexStream with the SAME playing id -> must be ignored
     // so the footer never changes on scroll/sort.
     _indexSub = _handler.currentIndexStream.listen((index) {
+      // Ignore transient index changes caused by a sort reorder; only react to real advances.
+      if (_suppressIndexUpdate) return;
       final id = _handler.getCurrentMediaId();
       if (id == null || id == _currentSongId) return;
       final song = _songById[id];
@@ -267,14 +286,22 @@ class PlayerController extends StateNotifier<PlaybackState> {
 
   Future<void> resyncQueue(List<Song> songs) async {
     // Reorder the live queue to match the new sort WITHOUT touching the active track.
-    // _currentSongId is preserved, so the footer / Main Player keep showing the same song.
     final currentId = _currentSongId ?? state.currentSong?.id;
     if (currentId == null) return;
     final newIndex = songs.indexWhere((s) => s.id == currentId);
     if (newIndex < 0) return;
-    await _handler.reorderQueue(songs.map(songToQueueItem).toList(), newIndex);
-    _setQueue(songs);
-    // Intentionally do NOT change currentSong here.
+    _suppressIndexUpdate = true;
+    try {
+      await _handler.reorderQueue(songs.map(songToQueueItem).toList(), newIndex);
+      _setQueue(songs);
+    } finally {
+      _suppressIndexUpdate = false;
+    }
+    // Ensure the footer still shows the same (by id) track after the reorder settles.
+    final song = _songById[currentId];
+    if (song != null && state.currentSong?.id != currentId) {
+      state = state.copyWith(currentSong: song);
+    }
   }
 
   Future<void> togglePlayPause() async {

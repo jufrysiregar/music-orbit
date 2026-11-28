@@ -4,6 +4,7 @@ import '../screen/about_screen.dart';
 import '../screen/deleted_songs_screen.dart';
 import '../screen/equalizer_screen.dart';
 import '../screen/home_screen.dart';
+import '../screen/landing_screen.dart';
 import '../screen/lyrics_screen.dart';
 import '../screen/main_player_screen.dart';
 import '../screen/permission_screen.dart';
@@ -11,8 +12,9 @@ import '../screen/settings_screen.dart';
 
 /// Route names — a port of `Screen.kt`.
 class Routes {
+  static const landing = '/';
   static const gate = '/gate';
-  static const home = '/';
+  static const home = '/home';
   static const mainPlayer = '/main_player';
   static const equalizer = '/equalizer';
   static const settings = '/settings';
@@ -58,8 +60,12 @@ Route<dynamic>? onGenerateRoute(RouteSettings settings) {
   }
 
   switch (name) {
+    case Routes.landing:
+      return OrbitPageRoute(page: const LandingScreen(), settings: settings);
     case Routes.gate:
       return OrbitPageRoute(page: const PermissionGate(), settings: settings);
+    case Routes.home:
+      return OrbitPageRoute(page: const HomeScreen(), settings: settings);
     case Routes.mainPlayer:
       return OrbitPageRoute(page: const MainPlayerScreen(), settings: settings);
     case Routes.equalizer:
@@ -70,8 +76,7 @@ Route<dynamic>? onGenerateRoute(RouteSettings settings) {
       return OrbitPageRoute(page: const DeletedSongsScreen(), settings: settings);
     case Routes.about:
       return OrbitPageRoute(page: const AboutScreen(), settings: settings);
-    case Routes.home:
     default:
-      return OrbitPageRoute(page: const HomeScreen(), settings: settings);
+      return OrbitPageRoute(page: const LandingScreen(), settings: settings);
   }
 }

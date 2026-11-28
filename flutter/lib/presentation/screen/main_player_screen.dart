@@ -85,7 +85,7 @@ class _MainPlayerScreenState extends ConsumerState<MainPlayerScreen> {
                       child: Container(
                         decoration: BoxDecoration(
                           borderRadius: BorderRadius.circular(20),
-                          boxShadow: [BoxShadow(color: AppColors.orbitViolet.withValues(alpha: 0.55), blurRadius: 28, spreadRadius: 0)],
+                          boxShadow: [BoxShadow(color: scheme.primary.withValues(alpha: 0.45), blurRadius: 28, spreadRadius: 0)],
                         ),
                         clipBehavior: Clip.antiAlias,
                         child: AlbumArtImage(uri: state.currentSong?.albumArtUri, placeholderSize: 72),
@@ -170,7 +170,7 @@ class _MainPlayerScreenState extends ConsumerState<MainPlayerScreen> {
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
                             gradient: AppTheme.accentGradient(scheme),
-                            boxShadow: [BoxShadow(color: AppColors.orbitViolet.withValues(alpha: 0.5), blurRadius: 20)],
+                            boxShadow: [BoxShadow(color: scheme.primary.withValues(alpha: 0.4), blurRadius: 20)],
                           ),
                           child: Pressable(
                             pressedScale: 0.9,

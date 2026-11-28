@@ -2,7 +2,7 @@
 
 > An **offline-first** local music player, migrated from **Kotlin Multiplatform (KMP) / Jetpack Compose** to **Flutter (Dart)**.
 >
-> **Version: 1.1.1** | **Status: Android-first** | iOS **not tested / not updated** (see the iOS section).
+> **Version: 1.0.6** | **Status: Android-first** | iOS **not tested / not updated** (see the iOS section).
 
 The original KMP sources (`shared/`, `androidApp/`, `iosApp/`) are kept untouched in the repo. The Flutter implementation lives in the `flutter/` subfolder — run all `flutter` commands from inside `flutter/`.
 
@@ -12,7 +12,7 @@ The original KMP sources (`shared/`, `androidApp/`, `iosApp/`) are kept untouche
 
 **Music Orbit** plays local audio files directly from device storage. All data is stored locally — no server, no internet needed to play. The UI is fully **multilingual**: **Bahasa Indonesia** (default), **English**, **简体中文**, **日本語**, **한국어**.
 
-**Navigation:** the app opens to **Home (the song list)** after the permission gate; the **Main Player** is reached by tapping a song / the Mini Player, or via the **Back** button. No Bottom Navigation Bar — icon + Back only.
+**Navigation:** the app opens on the **animated cosmic Landing page** (see Features), which routes to the **Permission Gate** on a fresh install or straight to **Home (the song list)** once access is granted; the **Main Player** is reached by tapping a song / the Mini Player, or via the **Back** button. No Bottom Navigation Bar — icon + Back only.
 
 ---
 
@@ -34,6 +34,12 @@ The original KMP sources (`shared/`, `androidApp/`, `iosApp/`) are kept untouche
 
 ## Features
 
+### Animated landing — single cosmic design (theme-independent)
+- **Identical for all 9 themes**: deep space black background, slowly rotating **orbiter tracks**, and periodic **shooting stars** — never theme colors.
+- Choreography: the logo fades + subtly scales in **at the center**, then **slides left**; `Music` and `Orbit` then reveal **word-by-word** forming `[Logo] Music Orbit`; the slogan **"Hear Music, Enjoy Your Day"** appears right below in **italic bright mint (`#6FFFC4`)** — the slogan is **never translated** across the 5 languages.
+- **Two-gate flow (fresh install, permission not granted):** fast intro (~1.3 s) as Gate 1 → **Permission Gate** as Gate 2; the media scan and platform services only start after the user allows access.
+- **Active data pre-loader (cold start, permission already granted):** the permission page never appears again; the landing runs **dynamically** while, in the background, it completes the full scan (new songs from storage, SQLite sync, ID3 metadata + lyrics import) and `initPlatformServices` (`audio_service` + `home_widget`). Home opens only once both the animation and the data are ready — the song list is already in memory, no delay.
+
 ### Playback
 - `.mp3`, `.flac`, `.aac`, `.ogg`, `.m4a` via `just_audio`.
 - Background playback (survives minimize / swipe-from-recents) via `audio_service`.
@@ -54,7 +60,8 @@ MediaStore tags + ID3 fallback (`audio_metadata_reader`) + filename formatting. 
 
 ### Song list (Home)
 - Real-time title/artist search.
-- Sort: Newest / Most played / A-Z / Artist / Favorites (auto-saved; every sort uses a deterministic tiebreaker so equal keys never shuffle randomly). Play counts persist across rescans.
+- Sort: Newest / Most played / A-Z / Artist / Favorites (auto-saved; every sort uses a deterministic tiebreaker so equal keys never shuffle randomly).
+- **Most played is a filter, not just an order**: only tracks with `playCount > 1` (at least two plays) are listed, sorted by count **descending**; when nothing qualifies (e.g. fresh install) a clean **localized empty state** shows instead of the whole library. A `+1` is recorded on every play — including replays of the same track — and counts persist across rescans.
 - Loading indicator during the initial scan; pull-to-refresh rescans and prunes files deleted from the device.
 - Floating Mini Player footer (opaque; gradient on special themes); tap opens the Main Player (album-art Hero morph).
 
@@ -72,11 +79,11 @@ Stored lyrics + inline edit (pencil), offline save; Search Lyrics on Google; `.l
 ### Themes (9)
 - **Standard (clean, no starfield):** Sistem (follows device), Terang, Gelap.
 - **Signature Music Orbit (cosmic starfield):** Tema 1 (light), Tema 2 (dark).
-- **Character (clean UI, no starfield):** Feminim 1 (light, rose), Gentle 1 (light, steel), Feminim 2 (dark, rose/lilac), Gentle 2 (dark, navy).
+- **Character (clean UI, no starfield, own accent gradient):** Feminim 1 (light, sakura / rose-coral), Gentle 1 (light, glacier silver / deep teal), Feminim 2 (dark, royal plum / soft orchid), Gentle 2 (dark, obsidian carbon / amber gold). No blue glow — player accents follow the active theme.
 - Active theme syncs to the Mini Player footer, the home-screen widget colors, and (Android 12+) the notification accent.
 
 ### Settings
-Sleep Timer (Off/5/15/30/60/Custom), Theme (9, fixed order), Language (5, fixed order, native labels), Deleted Songs, About. Main items are sorted A-Z by the active language. Sleep countdown badge sits at the top-right of the player.
+Sleep Timer (Off/5/15/30/60/Custom), Theme (9, fixed order), Language (5, fixed order, native labels), Deleted Songs, About. Main items keep a **fixed order** — Language, Deleted Songs, Sleep Timer, Theme, About — in every language (labels translated, positions locked). Sleep countdown badge sits at the top-right of the player.
 
 ---
 
@@ -91,8 +98,8 @@ flutter/lib/
 ├── data/                # sqflite (isDeleted column, preserved playCount), prefs, scanner,
 │                        # audio_service handler (tag-based current id), EQ channel, widget bridge,
 │                        # media_delete channel, platform bootstrap
-└── presentation/        # providers, controllers, screens (permission/home/player/equalizer/
-                         # lyrics/settings/deleted/about), widgets (starfield, glass card, ...)
+└── presentation/        # providers, controllers, screens (landing/permission/home/player/
+                         # equalizer/lyrics/settings/deleted/about), widgets (starfield, glass card, ...)
 ```
 
 Key invariants (found via device testing):
@@ -166,7 +173,7 @@ Grant media access when prompted. A physical phone over USB is recommended (the 
 
 - `flutter analyze` -> 0 errors.
 - `flutter test` -> passing.
-- `flutter build apk --debug` and `flutter build apk --release` -> both succeed (versionName 1.1.1).
+- `flutter build apk --debug` and `flutter build apk --release` -> both succeed (versionName 1.0.6).
 - Behavior is code/build-verified; runtime UI/feature testing is ongoing on a physical phone.
 
 ### Android technical notes
@@ -185,5 +192,9 @@ MIT-style permission (see the original KMP README).
 
 ---
 
-<align:center> M. Juffri Siregar (Jufry Siregar) - Universitas Potensi Utama '19 - Informatika 
-<p> v1.1.1 — Flutter port (Android) </p> </align:center>
+<div align="center">
+
+M. Juffri Siregar (Jufry Siregar) - Universitas Potensi Utama '19 - Informatika<br>
+v1.0.6 — Flutter port (Android)
+
+</div>

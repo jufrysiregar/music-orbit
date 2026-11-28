@@ -44,19 +44,20 @@ class SettingsScreen extends ConsumerWidget {
     final sleepSubtitle = sleepMinutes == 0 ? strings.sleepOff : '$sleepMinutes ${strings.minutesUnit}';
     final languageSubtitle = _nativeLangName(language);
 
-    // Main menu items, sorted A-Z by the ACTIVE-LANGUAGE label.
+    // Fixed menu order (labels still localize, positions never change):
+    // Bahasa, Lagu yang Dihapus, Pengatur Waktu Tidur, Tema, Tentang Aplikasi.
     final items = <_SettingsEntry>[
-      _SettingsEntry(icon: Icons.nights_stay, label: strings.sleepTimer, subtitle: sleepSubtitle,
-          onTap: () => _showSleepDialog(context, controller, strings, sleepMinutes)),
-      _SettingsEntry(icon: Icons.palette, label: strings.themeTitle, subtitle: themeSubtitle,
-          onTap: () => _showThemeDialog(context, controller, strings, theme)),
       _SettingsEntry(icon: Icons.language, label: strings.languageOption, subtitle: languageSubtitle,
           onTap: () => _showLanguageDialog(context, controller, language)),
       _SettingsEntry(icon: Icons.delete_outline, label: strings.deletedSongs,
           onTap: () => Navigator.of(context).pushNamed(Routes.deletedSongs)),
+      _SettingsEntry(icon: Icons.nights_stay, label: strings.sleepTimer, subtitle: sleepSubtitle,
+          onTap: () => _showSleepDialog(context, controller, strings, sleepMinutes)),
+      _SettingsEntry(icon: Icons.palette, label: strings.themeTitle, subtitle: themeSubtitle,
+          onTap: () => _showThemeDialog(context, controller, strings, theme)),
       _SettingsEntry(icon: Icons.info, label: strings.aboutApp,
           onTap: () => Navigator.of(context).pushNamed(Routes.about)),
-    ]..sort((a, b) => a.label.compareTo(b.label)); // A-Z by localized label
+    ];
 
     return Scaffold(
       backgroundColor: Colors.transparent,

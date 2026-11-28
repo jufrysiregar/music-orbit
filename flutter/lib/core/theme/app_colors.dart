@@ -45,57 +45,57 @@ class AppColors {
 
   // ── Character theme palettes (clean UI, no starfield) ─────────────────────
 
-  // Feminine 1 — Soft Rose / Blush Pink (light).
-  static const fem1Background = Color(0xFFFFF4F6);
+  // Feminine 1 — LIGHT, Sakura / Blush Rose with bright Rose Coral accent.
+  static const fem1Background = Color(0xFFFFF3F5);
   static const fem1Surface = Color(0xFFFFFFFF);
-  static const fem1SurfaceVariant = Color(0xFFFCE7EC);
-  static const fem1OnSurface = Color(0xFF3A2530);
-  static const fem1OnSurfaceMuted = Color(0xFF7A5A66);
-  static const fem1Outline = Color(0xFFF3CDD6);
-  static const fem1Primary = Color(0xFFE0568C); // rose
-  static const fem1PrimaryContainer = Color(0xFFFBD5E1);
-  static const fem1OnPrimaryContainer = Color(0xFF5C1E38);
-  static const fem1Secondary = Color(0xFFC86FA6);
-  static const fem1Tertiary = Color(0xFFB14E86);
+  static const fem1SurfaceVariant = Color(0xFFFFE4EC);
+  static const fem1OnSurface = Color(0xFF4A2530);
+  static const fem1OnSurfaceMuted = Color(0xFF8A5A66);
+  static const fem1Outline = Color(0xFFF5CDD8);
+  static const fem1Primary = Color(0xFFF2617F); // rose coral
+  static const fem1PrimaryContainer = Color(0xFFFFD9E2);
+  static const fem1OnPrimaryContainer = Color(0xFF5C1E30);
+  static const fem1Secondary = Color(0xFFE85D8A);
+  static const fem1Tertiary = Color(0xFFD94E73);
 
-  // Feminine 2 — dark feminine (Deep Plum / Charcoal + Rose & Lilac accents).
-  static const fem2Background = Color(0xFF1A1322);
-  static const fem2Surface = Color(0xFF241A2E);
-  static const fem2SurfaceVariant = Color(0xFF33253F);
-  static const fem2OnSurface = Color(0xFFF2EAF7);
-  static const fem2OnSurfaceMuted = Color(0xFFB6A6C6);
-  static const fem2Outline = Color(0xFF463558);
-  static const fem2Primary = Color(0xFFE07FB0); // rose on dark
-  static const fem2PrimaryContainer = Color(0xFF4A2E44);
-  static const fem2OnPrimaryContainer = Color(0xFFFBD5E1);
-  static const fem2Secondary = Color(0xFFB18AE0); // lilac
-  static const fem2Tertiary = Color(0xFF9575CD);
+  // Feminine 2 — DARK, Royal Plum / Deep Amethyst Violet with Soft Orchid / Lavender accent.
+  static const fem2Background = Color(0xFF1B1226);
+  static const fem2Surface = Color(0xFF241830);
+  static const fem2SurfaceVariant = Color(0xFF33243F);
+  static const fem2OnSurface = Color(0xFFF0E7F5);
+  static const fem2OnSurfaceMuted = Color(0xFFB7A6C6);
+  static const fem2Outline = Color(0xFF45325A);
+  static const fem2Primary = Color(0xFFC9A0E8); // soft orchid
+  static const fem2PrimaryContainer = Color(0xFF43305A);
+  static const fem2OnPrimaryContainer = Color(0xFFEADCF7);
+  static const fem2Secondary = Color(0xFFA97FD6); // amethyst
+  static const fem2Tertiary = Color(0xFF8E63C0);
 
-  // Gentle 1 — light masculine (Cool Platinum / Graphite + Steel-blue & Amber metallic).
-  static const gen1Background = Color(0xFFEDF1F5);
+  // Gentle 1 — LIGHT, Glacier Silver / Cool Mist Slate with Deep Slate Teal accent.
+  static const gen1Background = Color(0xFFEEF2F4);
   static const gen1Surface = Color(0xFFFFFFFF);
-  static const gen1SurfaceVariant = Color(0xFFDCE3EA);
-  static const gen1OnSurface = Color(0xFF1A2027);
-  static const gen1OnSurfaceMuted = Color(0xFF55616E);
-  static const gen1Outline = Color(0xFFC2CCD6);
-  static const gen1Primary = Color(0xFF3E5C76); // steel blue
-  static const gen1PrimaryContainer = Color(0xFFD3DEE8);
-  static const gen1OnPrimaryContainer = Color(0xFF17293A);
-  static const gen1Secondary = Color(0xFFB07A2E); // metallic amber
-  static const gen1Tertiary = Color(0xFF5B7085);
+  static const gen1SurfaceVariant = Color(0xFFDCE4E8);
+  static const gen1OnSurface = Color(0xFF16232A);
+  static const gen1OnSurfaceMuted = Color(0xFF4C5E66);
+  static const gen1Outline = Color(0xFFC2D0D6);
+  static const gen1Primary = Color(0xFF2E6E73); // deep slate teal
+  static const gen1PrimaryContainer = Color(0xFFCFE4E6);
+  static const gen1OnPrimaryContainer = Color(0xFF113336);
+  static const gen1Secondary = Color(0xFF4A6B74);
+  static const gen1Tertiary = Color(0xFF356E7A);
 
-  // Gentle 2 — Deep Midnight Navy / Charcoal (dark).
-  static const gen2Background = Color(0xFF0B1120);
-  static const gen2Surface = Color(0xFF111A2E);
-  static const gen2SurfaceVariant = Color(0xFF1C2740);
-  static const gen2OnSurface = Color(0xFFE4E9F4);
-  static const gen2OnSurfaceMuted = Color(0xFF93A0BC);
-  static const gen2Outline = Color(0xFF27334F);
-  static const gen2Primary = Color(0xFF4F8DD6); // steel blue
-  static const gen2PrimaryContainer = Color(0xFF1E3355);
-  static const gen2OnPrimaryContainer = Color(0xFFBFD8F5);
-  static const gen2Secondary = Color(0xFF5EEAD4);
-  static const gen2Tertiary = Color(0xFF3B82C4);
+  // Gentle 2 — DARK, Obsidian Carbon / Deep Charcoal Bronze with Warm Amber Gold / Titanium.
+  static const gen2Background = Color(0xFF14120F);
+  static const gen2Surface = Color(0xFF1D1A16);
+  static const gen2SurfaceVariant = Color(0xFF2A2620);
+  static const gen2OnSurface = Color(0xFFECE7DE);
+  static const gen2OnSurfaceMuted = Color(0xFFA89F92);
+  static const gen2Outline = Color(0xFF3A342C);
+  static const gen2Primary = Color(0xFFD9A441); // warm amber gold
+  static const gen2PrimaryContainer = Color(0xFF3A3122);
+  static const gen2OnPrimaryContainer = Color(0xFFF3E3BF);
+  static const gen2Secondary = Color(0xFFC9A227); // titanium gold
+  static const gen2Tertiary = Color(0xFFB08D4C);
 
 
   // ── Gradient helpers ──────────────────────────────────────────────────────

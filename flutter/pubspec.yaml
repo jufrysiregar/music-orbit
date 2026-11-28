@@ -1,7 +1,7 @@
 name: musicorbit
 description: "Music Orbit - offline-first local music player (Flutter port of the KMP app)."
 publish_to: "none"
-version: 1.1.1+2
+version: 1.0.6+3
 
 environment:
   sdk: ">=3.4.0 <4.0.0"

@@ -119,12 +119,18 @@ class HomeController extends StateNotifier<HomeState> {
           return c != 0 ? c : tiebreak(a, b);
         });
       case SortOrder.playCount:
-        sorted.sort((a, b) {
+        // "Sering Diputar" is a FILTER, not just an ordering: only tracks played
+        // MORE THAN ONCE (playCount > 1) qualify. On a fresh install nothing shows
+        // (empty state in Home) instead of the whole library.
+        final frequent = sorted.where((s) => s.playCount > 1).toList();
+        // Highest playCount first (descending); ties broken deterministically.
+        frequent.sort((a, b) {
           final c = b.playCount.compareTo(a.playCount);
           if (c != 0) return c;
           final d = b.dateAdded.compareTo(a.dateAdded);
           return d != 0 ? d : tiebreak(a, b);
         });
+        return frequent;
       case SortOrder.title:
         sorted.sort((a, b) {
           final c = cmpTitle(a.title, b.title);

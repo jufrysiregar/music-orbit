@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 
 /// The 9 selectable themes.
+enum ThemeGroup { standard, orbit, character }
+
+/// The 9 selectable themes.
 ///
 /// - Standard group (clean, NO starfield): system, light, dark.
 /// - Signature Music Orbit group (WITH cosmic starfield): orbit1 (light), orbit2 (dark).
@@ -18,6 +21,13 @@ enum ThemeChoice {
 
   /// Only the two signature Music Orbit themes render the animated starfield.
   bool get showStars => this == ThemeChoice.orbit1 || this == ThemeChoice.orbit2;
+
+  /// Which visual group this theme belongs to (drives the background treatment).
+  ThemeGroup get group => switch (this) {
+        ThemeChoice.system || ThemeChoice.light || ThemeChoice.dark => ThemeGroup.standard,
+        ThemeChoice.orbit1 || ThemeChoice.orbit2 => ThemeGroup.orbit,
+        _ => ThemeGroup.character,
+      };
 
   /// Whether this choice is a dark surface (for text/icon contrast decisions).
   /// Character themes: Feminine 1 & Gentle 1 are LIGHT; Feminine 2 & Gentle 2 are DARK.

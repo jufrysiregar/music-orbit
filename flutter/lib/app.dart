@@ -60,7 +60,7 @@ class _MusicOrbitAppState extends ConsumerState<MusicOrbitApp> {
         theme: AppTheme.light(),
         darkTheme: AppTheme.dark(),
         themeMode: ThemeMode.system,
-        initialRoute: Routes.gate,
+        initialRoute: Routes.landing,
         onGenerateRoute: onGenerateRoute,
         navigatorObservers: [orbitRouteObserver],
       );
@@ -72,7 +72,7 @@ class _MusicOrbitAppState extends ConsumerState<MusicOrbitApp> {
       theme: spec.data,
       darkTheme: spec.data,
       themeMode: ThemeMode.light,
-      initialRoute: Routes.gate,
+      initialRoute: Routes.landing,
       onGenerateRoute: onGenerateRoute,
       navigatorObservers: [orbitRouteObserver],
     );

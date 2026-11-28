@@ -258,6 +258,34 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
                 ),
               ),
             ),
+          // Tidy empty state: "Sering Diputar" filters to playCount > 1, so a fresh install
+          // (or nothing replayed yet) must show a localized message, NOT the whole library.
+          if (state.songs.isEmpty && !state.scanning)
+            Positioned.fill(
+              child: Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      state.sortOrder == SortOrder.playCount
+                          ? Icons.local_fire_department_outlined
+                          : Icons.library_music_outlined,
+                      size: 44,
+                      color: scheme.onSurfaceVariant.withValues(alpha: 0.45),
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      state.sortOrder == SortOrder.playCount ? strings.mostPlayedEmpty : strings.noSongs,
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context)
+                          .textTheme
+                          .bodyMedium
+                          ?.copyWith(color: scheme.onSurfaceVariant),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           // Floating MiniPlayer overlay with a separator on top.
           Positioned(
             left: 0,
