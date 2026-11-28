@@ -18,7 +18,8 @@ import com.musicorbit.musicorbit.R
  *
  * Renders purely from the shared [SharedPreferences] that `home_widget` writes from Dart
  * (file name "HomeWidgetPreferences"): title, artist, play state. Transport buttons dispatch
- * to [WidgetActionReceiver]; tapping the artwork opens the app.
+ * to [WidgetActionReceiver]; tapping anywhere else on the card (root, art, song info) opens
+ * the app through the safe launcher intent.
  */
 class MusicWidgetReceiver : AppWidgetProvider() {
 
@@ -94,7 +95,14 @@ class MusicWidgetReceiver : AppWidgetProvider() {
                 views.setImageViewResource(R.id.widget_art, R.drawable.ic_stat_music)
             }
 
-            views.setOnClickPendingIntent(R.id.album_art, openAppPending(context))
+            // Whole card opens the app (root + art + song-info area), while the transport
+            // buttons keep their own action PendingIntents so they never overlap.
+            val openApp = openAppPending(context)
+            views.setOnClickPendingIntent(R.id.widget_root, openApp)
+            views.setOnClickPendingIntent(R.id.album_art, openApp)
+            views.setOnClickPendingIntent(R.id.widget_info, openApp)
+            views.setOnClickPendingIntent(R.id.widget_title, openApp)
+            views.setOnClickPendingIntent(R.id.widget_artist, openApp)
             views.setOnClickPendingIntent(R.id.btn_prev, controlPending(context, WidgetActionReceiver.ACTION_PREV, 101))
             views.setOnClickPendingIntent(R.id.btn_play_pause, controlPending(context, WidgetActionReceiver.ACTION_TOGGLE, 102))
             views.setOnClickPendingIntent(R.id.btn_next, controlPending(context, WidgetActionReceiver.ACTION_NEXT, 103))
@@ -126,12 +134,22 @@ class MusicWidgetReceiver : AppWidgetProvider() {
             }
         }
 
+        /**
+         * Safe launch intent: use the official launcher intent of the app so tapping the
+         * widget works for a COLD start (app fully killed / rebooted) and just resumes the
+         * existing task when the app is in the background. Launching MainActivity directly
+         * with an explicit CLEAR_TOP intent is what could force-close the app.
+         */
         private fun openAppPending(context: Context): PendingIntent {
-            val intent = Intent(context, MainActivity::class.java).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            val launchIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)?.apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED
+            } ?: Intent(context, MainActivity::class.java).apply {
+                action = Intent.ACTION_MAIN
+                addCategory(Intent.CATEGORY_LAUNCHER)
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             }
             return PendingIntent.getActivity(
-                context, 0, intent,
+                context, 0, launchIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
         }
