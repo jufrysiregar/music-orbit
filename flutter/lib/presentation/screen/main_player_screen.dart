@@ -7,6 +7,7 @@ import 'package:image_picker/image_picker.dart';
 import '../../core/constants.dart';
 import '../../core/i18n/app_strings.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/theme/app_theme.dart';
 import '../../domain/model/play_mode.dart';
 import '../../domain/model/song.dart';
 import '../controllers/player_controller.dart';
@@ -46,18 +47,26 @@ class _MainPlayerScreenState extends ConsumerState<MainPlayerScreen> {
       extendBodyBehindAppBar: true,
       appBar: AppBar(
         automaticallyImplyLeading: false,
-        title: sleepRemaining == null
-            ? null
-            : _SleepChip(
-                label: strings.sleepLabel,
-                remainingMs: sleepRemaining,
-                onCancel: player.cancelSleepTimer,
-              ),
+        // Back stays on the left; the Sleep Timer countdown badge sits at the top-right,
+        // horizontally aligned with it (via the AppBar actions slot).
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
           tooltip: strings.back,
           onPressed: () => Navigator.of(context).maybePop(),
         ),
+        actions: [
+          if (sleepRemaining != null)
+            Padding(
+              padding: const EdgeInsets.only(right: 12),
+              child: Center(
+                child: _SleepChip(
+                  label: strings.sleepLabel,
+                  remainingMs: sleepRemaining,
+                  onCancel: player.cancelSleepTimer,
+                ),
+              ),
+            ),
+        ],
       ),
       body: Stack(
         children: [
@@ -160,7 +169,7 @@ class _MainPlayerScreenState extends ConsumerState<MainPlayerScreen> {
                         child: DecoratedBox(
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
-                            gradient: AppColors.auroraGradient(),
+                            gradient: AppTheme.accentGradient(scheme),
                             boxShadow: [BoxShadow(color: AppColors.orbitViolet.withValues(alpha: 0.5), blurRadius: 20)],
                           ),
                           child: Pressable(

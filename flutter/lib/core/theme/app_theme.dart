@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'app_colors.dart';
 import 'app_typography.dart';
+import 'theme_choice.dart';
 
 /// Builds the Material 3 [ThemeData] for the two variants, mirroring `Theme.kt`
 /// (DarkColorScheme / LightColorScheme + OrbitShapes). Brand consistency is used
@@ -65,6 +66,142 @@ class AppTheme {
 
   static ThemeData dark() => _build(darkScheme);
   static ThemeData light() => _build(lightScheme);
+
+  /// Theme-aware accent gradient for prominent surfaces (play button). Derives from the
+  /// active color scheme so every theme (brand + character) stays visually consistent.
+  static LinearGradient accentGradient(ColorScheme s) => LinearGradient(
+        colors: [s.primary, s.tertiary],
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+      );
+
+  /// Theme-aware brand wordmark colors (logo text). Reads well on both light & dark schemes.
+  static List<Color> wordmarkColors(ColorScheme s) => [s.primary, s.tertiary, s.secondary];
+
+  // ── Character theme schemes ────────────────────────────────────────────────
+  static const feminine1Scheme = ColorScheme(
+    brightness: Brightness.light,
+    primary: AppColors.fem1Primary,
+    onPrimary: Colors.white,
+    primaryContainer: AppColors.fem1PrimaryContainer,
+    onPrimaryContainer: AppColors.fem1OnPrimaryContainer,
+    secondary: AppColors.fem1Secondary,
+    onSecondary: Colors.white,
+    secondaryContainer: AppColors.fem1SurfaceVariant,
+    onSecondaryContainer: AppColors.fem1OnSurface,
+    tertiary: AppColors.fem1Tertiary,
+    onTertiary: Colors.white,
+    error: Color(0xFFB3261E),
+    onError: Colors.white,
+    background: AppColors.fem1Background,
+    onBackground: AppColors.fem1OnSurface,
+    surface: AppColors.fem1Surface,
+    onSurface: AppColors.fem1OnSurface,
+    surfaceVariant: AppColors.fem1SurfaceVariant,
+    onSurfaceVariant: AppColors.fem1OnSurfaceMuted,
+    outline: AppColors.fem1Outline,
+    outlineVariant: AppColors.fem1Outline,
+  );
+
+  static const feminine2Scheme = ColorScheme(
+    brightness: Brightness.dark,
+    primary: AppColors.fem2Primary,
+    onPrimary: Color(0xFF3A1E30),
+    primaryContainer: AppColors.fem2PrimaryContainer,
+    onPrimaryContainer: AppColors.fem2OnPrimaryContainer,
+    secondary: AppColors.fem2Secondary,
+    onSecondary: Color(0xFF241A2E),
+    secondaryContainer: AppColors.fem2SurfaceVariant,
+    onSecondaryContainer: AppColors.fem2OnSurface,
+    tertiary: AppColors.fem2Tertiary,
+    onTertiary: Colors.white,
+    error: Color(0xFFFF8AA8),
+    onError: Colors.black,
+    background: AppColors.fem2Background,
+    onBackground: AppColors.fem2OnSurface,
+    surface: AppColors.fem2Surface,
+    onSurface: AppColors.fem2OnSurface,
+    surfaceVariant: AppColors.fem2SurfaceVariant,
+    onSurfaceVariant: AppColors.fem2OnSurfaceMuted,
+    outline: AppColors.fem2Outline,
+    outlineVariant: AppColors.fem2Outline,
+  );
+
+  static const gentle1Scheme = ColorScheme(
+    brightness: Brightness.light,
+    primary: AppColors.gen1Primary,
+    onPrimary: Colors.white,
+    primaryContainer: AppColors.gen1PrimaryContainer,
+    onPrimaryContainer: AppColors.gen1OnPrimaryContainer,
+    secondary: AppColors.gen1Secondary,
+    onSecondary: Colors.white,
+    secondaryContainer: AppColors.gen1SurfaceVariant,
+    onSecondaryContainer: AppColors.gen1OnSurface,
+    tertiary: AppColors.gen1Tertiary,
+    onTertiary: Colors.white,
+    error: Color(0xFFB3261E),
+    onError: Colors.white,
+    background: AppColors.gen1Background,
+    onBackground: AppColors.gen1OnSurface,
+    surface: AppColors.gen1Surface,
+    onSurface: AppColors.gen1OnSurface,
+    surfaceVariant: AppColors.gen1SurfaceVariant,
+    onSurfaceVariant: AppColors.gen1OnSurfaceMuted,
+    outline: AppColors.gen1Outline,
+    outlineVariant: AppColors.gen1Outline,
+  );
+
+  static const gentle2Scheme = ColorScheme(
+    brightness: Brightness.dark,
+    primary: AppColors.gen2Primary,
+    onPrimary: Colors.white,
+    primaryContainer: AppColors.gen2PrimaryContainer,
+    onPrimaryContainer: AppColors.gen2OnPrimaryContainer,
+    secondary: AppColors.gen2Secondary,
+    onSecondary: Color(0xFF0B1120),
+    secondaryContainer: AppColors.gen2SurfaceVariant,
+    onSecondaryContainer: AppColors.gen2OnSurface,
+    tertiary: AppColors.gen2Tertiary,
+    onTertiary: Colors.white,
+    error: Color(0xFFFF6B6B),
+    onError: Colors.black,
+    background: AppColors.gen2Background,
+    onBackground: AppColors.gen2OnSurface,
+    surface: AppColors.gen2Surface,
+    onSurface: AppColors.gen2OnSurface,
+    surfaceVariant: AppColors.gen2SurfaceVariant,
+    onSurfaceVariant: AppColors.gen2OnSurfaceMuted,
+    outline: AppColors.gen2Outline,
+    outlineVariant: AppColors.gen2Outline,
+  );
+
+  /// Resolve a [ThemeSpec] for a [ThemeChoice]. `system` uses the platform brightness to
+  /// pick the standard Light/Dark spec (no starfield).
+  static ThemeSpec specFor(ThemeChoice choice, {Brightness platformBrightness = Brightness.light}) {
+    switch (choice) {
+      case ThemeChoice.system:
+        final dark = platformBrightness == Brightness.dark;
+        return ThemeSpec(data: _build(dark ? darkScheme : lightScheme), showStars: false, isDark: dark);
+      case ThemeChoice.light:
+        return ThemeSpec(data: _build(lightScheme), showStars: false, isDark: false);
+      case ThemeChoice.dark:
+        return ThemeSpec(data: _build(darkScheme), showStars: false, isDark: true);
+      case ThemeChoice.orbit1:
+        // Signature Music Orbit — light + starfield (the current brand look).
+        return ThemeSpec(data: _build(lightScheme), showStars: true, isDark: false);
+      case ThemeChoice.orbit2:
+        // Signature Music Orbit — dark + starfield.
+        return ThemeSpec(data: _build(darkScheme), showStars: true, isDark: true);
+      case ThemeChoice.feminine1:
+        return ThemeSpec(data: _build(feminine1Scheme), showStars: false, isDark: false);
+      case ThemeChoice.feminine2:
+        return ThemeSpec(data: _build(feminine2Scheme), showStars: false, isDark: false);
+      case ThemeChoice.gentle1:
+        return ThemeSpec(data: _build(gentle1Scheme), showStars: false, isDark: true);
+      case ThemeChoice.gentle2:
+        return ThemeSpec(data: _build(gentle2Scheme), showStars: false, isDark: true);
+    }
+  }
 
   static ThemeData _build(ColorScheme scheme) {
     final isDark = scheme.brightness == Brightness.dark;

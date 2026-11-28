@@ -12,6 +12,18 @@ abstract class SongRepository {
   /// Live search by title or artist (case-insensitive, real-time).
   Stream<List<Song>> searchSongs(String query);
 
+  /// Songs currently in the Trash (isDeleted = 1).
+  Stream<List<Song>> getDeletedSongs();
+
+  /// Soft-delete: move songs to Trash (keep DB row + file).
+  Future<void> softDeleteSongs(List<int> ids);
+
+  /// Restore songs from Trash to the main list.
+  Future<void> restoreSongs(List<int> ids);
+
+  /// Hard-delete: remove the DB rows (lyrics cascade). File deletion is handled natively.
+  Future<void> hardDeleteSongs(List<int> ids);
+
   /// Insert or replace a single song (used for metadata edits).
   Future<void> upsertSong(Song song);
 

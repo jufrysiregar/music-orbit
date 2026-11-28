@@ -23,6 +23,7 @@ class SongRepositoryImpl implements SongRepository {
         playCount: (r['playCount'] as num?)?.toInt() ?? 0,
         dateAdded: (r['dateAdded'] as num).toInt(),
         hasLyrics: hasLyrics ?? false,
+        isDeleted: (r['isDeleted'] as num?)?.toInt() != 0,
       );
 
   Stream<List<Song>> _reactive(Future<List<Song>> Function() query) async* {
@@ -47,6 +48,30 @@ class SongRepositoryImpl implements SongRepository {
         final rows = await _db.searchSongs(query);
         return rows.map((r) => _fromSongRow(r)).toList();
       });
+
+  @override
+  Stream<List<Song>> getDeletedSongs() => _reactive(() async {
+        final rows = await _db.getDeletedSongs();
+        return rows.map((r) => _fromSongRow(r, hasLyrics: true)).toList();
+      });
+
+  @override
+  Future<void> softDeleteSongs(List<int> ids) async {
+    await _db.setDeletedFlag(ids, true);
+    _bus.notify();
+  }
+
+  @override
+  Future<void> restoreSongs(List<int> ids) async {
+    await _db.setDeletedFlag(ids, false);
+    _bus.notify();
+  }
+
+  @override
+  Future<void> hardDeleteSongs(List<int> ids) async {
+    await _db.hardDeleteSongs(ids);
+    _bus.notify();
+  }
 
   @override
   Future<void> upsertSong(Song song) async {

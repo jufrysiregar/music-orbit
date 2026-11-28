@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../screen/about_screen.dart';
+import '../screen/deleted_songs_screen.dart';
 import '../screen/equalizer_screen.dart';
 import '../screen/home_screen.dart';
 import '../screen/lyrics_screen.dart';
@@ -16,6 +17,7 @@ class Routes {
   static const equalizer = '/equalizer';
   static const settings = '/settings';
   static const about = '/about';
+  static const deletedSongs = '/deleted_songs';
 
   static String lyrics(int songId) => '/lyrics/$songId';
   static const lyricsPrefix = '/lyrics/';
@@ -64,6 +66,8 @@ Route<dynamic>? onGenerateRoute(RouteSettings settings) {
       return OrbitPageRoute(page: const EqualizerScreen(), settings: settings);
     case Routes.settings:
       return OrbitPageRoute(page: const SettingsScreen(), settings: settings);
+    case Routes.deletedSongs:
+      return OrbitPageRoute(page: const DeletedSongsScreen(), settings: settings);
     case Routes.about:
       return OrbitPageRoute(page: const AboutScreen(), settings: settings);
     case Routes.home:

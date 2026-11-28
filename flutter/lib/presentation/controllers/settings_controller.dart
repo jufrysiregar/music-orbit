@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/i18n/app_strings.dart';
+import '../../core/theme/theme_choice.dart';
 import '../../domain/repository/preferences_repository.dart';
 import '../providers.dart';
 
@@ -21,11 +22,19 @@ class SettingsController {
 final settingsControllerProvider = Provider<SettingsController>(
     (ref) => SettingsController(ref.watch(preferencesRepositoryProvider)));
 
-/// Reactive theme value ("LIGHT" | "DARK" | "SYSTEM").
+/// Reactive theme value (raw storage key: "SYSTEM" | "LIGHT" | "DARK" | "ORBIT_1" | ... ).
 final themeValueProvider = StreamProvider<String>(
     (ref) => ref.watch(preferencesRepositoryProvider).getTheme());
 
-/// Reactive language value ("id" | "en").
+/// The resolved [ThemeChoice] (9 options).
+final themeChoiceProvider = Provider<ThemeChoice>(
+    (ref) => ThemeChoice.fromKey(ref.watch(themeValueProvider).value));
+
+/// Whether the animated cosmic starfield should render for the current theme.
+/// Only the two signature Music Orbit themes (Tema 1 / Tema 2) show stars.
+final starsEnabledProvider = Provider<bool>((ref) => ref.watch(themeChoiceProvider).showStars);
+
+/// Reactive language value ("id" | "en" | "zh" | "ja" | "ko"). Default Indonesian.
 final languageValueProvider = StreamProvider<String>(
     (ref) => ref.watch(preferencesRepositoryProvider).getLanguage());
 

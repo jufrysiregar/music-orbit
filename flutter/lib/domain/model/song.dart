@@ -11,6 +11,7 @@ class Song {
     this.playCount = 0,
     required this.dateAdded, // epoch millis
     this.hasLyrics = false,
+    this.isDeleted = false,
   });
 
   final int id;
@@ -23,6 +24,7 @@ class Song {
   final int playCount;
   final int dateAdded;
   final bool hasLyrics;
+  final bool isDeleted; // soft-delete (Trash) flag
 
   Song copyWith({
     String? title,
@@ -35,6 +37,7 @@ class Song {
     int? playCount,
     int? dateAdded,
     bool? hasLyrics,
+    bool? isDeleted,
   }) {
     return Song(
       id: id,
@@ -47,6 +50,7 @@ class Song {
       playCount: playCount ?? this.playCount,
       dateAdded: dateAdded ?? this.dateAdded,
       hasLyrics: hasLyrics ?? this.hasLyrics,
+      isDeleted: isDeleted ?? this.isDeleted,
     );
   }
 }

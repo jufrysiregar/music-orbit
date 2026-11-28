@@ -1,27 +1,30 @@
 package com.musicorbit.musicorbit
 
+import android.app.Activity
 import android.content.Context
+import android.content.Intent
 import android.media.audiofx.Equalizer
 import android.net.Uri
+import android.os.Build
+import android.provider.MediaStore
 import android.util.Base64
 import com.ryanheise.audioservice.AudioServiceActivity
-import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import java.io.File
 
 /**
  * Flutter host + two platform channels that back the Dart-side port of the KMP
  * `expect/actual` platform layer.
  *
- * Extends [AudioServiceActivity] (NOT FlutterActivity) — this is required by the
- * `audio_service` plugin so it can attach to the correct FlutterEngine for background
- * playback / the media notification. Overriding `configureFlutterEngine` still works
- * because AudioServiceActivity is a FlutterActivity subclass.
+ * Extends [AudioServiceActivity] (NOT FlutterActivity) — required by `audio_service` so it
+ * can attach to the correct FlutterEngine for background playback / the media notification.
  *
- *  - `musicorbit/media`     : reads a MediaStore `content://` (or file) URI into bytes so the
- *                             Dart UI can render album art (Coil's role on Android).
+ *  - `musicorbit/media`     : reads a MediaStore `content://` (or file) URI into bytes for
+ *                            album art, AND permanently deletes audio files (`deleteFiles`)
+ *                            using MediaStore.createDeleteRequest on Android 11+.
  *  - `musicorbit/equalizer` : wraps `android.media.audiofx.Equalizer` bound to the player's
- *                             audio session — the KMP `EqualizerEngine` port.
+ *                            audio session — the KMP `EqualizerEngine` port.
  */
 class MainActivity : AudioServiceActivity() {
 
@@ -30,7 +33,24 @@ class MainActivity : AudioServiceActivity() {
     private var minLevel: Short = -1500
     private var maxLevel: Short = 1500
 
-    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+    private var pendingDeleteResult: MethodChannel.Result? = null
+
+    private companion object {
+        const val REQ_DELETE = 0x0A01
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_DELETE) {
+            val ok = resultCode == Activity.RESULT_OK
+            pendingDeleteResult?.let {
+                pendingDeleteResult = null
+                it.success(ok)
+            }
+        }
+    }
+
+    override fun configureFlutterEngine(flutterEngine: io.flutter.embedding.engine.FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "musicorbit/media")
@@ -55,15 +75,57 @@ class MainActivity : AudioServiceActivity() {
                     result.success(null)
                 }
             }
+            "deleteFiles" -> {
+                val uris = call.argument<List<String>>("uris") ?: emptyList()
+                if (uris.isEmpty()) {
+                    result.success(true)
+                    return
+                }
+                deleteFiles(context, uris, result)
+            }
             else -> result.notImplemented()
         }
+    }
+
+    private fun deleteFiles(context: Context, uris: List<String>, result: MethodChannel.Result) {
+        val parsed = uris.mapNotNull { runCatching { Uri.parse(it) }.getOrNull() }
+
+        // Android 11+ (API 30): use MediaStore.createDeleteRequest (system consent dialog).
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            try {
+                val pending = MediaStore.createDeleteRequest(context.contentResolver, parsed)
+                pendingDeleteResult = result
+                startIntentSenderForResult(pending.intentSender, REQ_DELETE, null, 0, 0, 0)
+                return
+            } catch (e: Exception) {
+                // Fall through to the direct-delete path below.
+            }
+        }
+
+        // Fallback (older Android, or createDeleteRequest unavailable): delete via the
+        // content resolver, and File.delete() for plain paths.
+        var anyDeleted = false
+        for (u in parsed) {
+            val deleted = runCatching {
+                if (u.scheme == "content") context.contentResolver.delete(u, null, null) > 0
+                else false
+            }.getOrDefault(false)
+            anyDeleted = anyDeleted || deleted
+        }
+        for (path in uris) {
+            if (path.startsWith("content://")) continue
+            runCatching {
+                val f = File(path)
+                if (f.exists() && f.delete()) anyDeleted = true
+            }
+        }
+        result.success(anyDeleted)
     }
 
     private fun handleEqualizer(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
             "initialize" -> {
                 val sessionId = call.argument<Int>("sessionId") ?: 0
-                // Idempotent: keep the existing effect if already bound to this session.
                 if (equalizer == null || boundSessionId != sessionId) {
                     runCatching { equalizer?.release() }
                     equalizer = runCatching { Equalizer(0, sessionId) }.getOrNull()

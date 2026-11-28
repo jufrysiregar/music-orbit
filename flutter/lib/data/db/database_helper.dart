@@ -10,7 +10,7 @@ class DatabaseHelper {
   static final DatabaseHelper instance = DatabaseHelper._();
 
   static const String _dbName = 'musicorbit.db';
-  static const int _dbVersion = 1;
+  static const int _dbVersion = 2;
 
   Database? _database;
   Future<Database>? _opening;
@@ -39,6 +39,12 @@ class DatabaseHelper {
         await db.execute(_createSong);
         await db.execute(_createLyrics);
       },
+      onUpgrade: (db, oldV, newV) async {
+        // v2: add the soft-delete (Trash) flag.
+        if (oldV < 2) {
+          await db.execute('ALTER TABLE Song ADD COLUMN isDeleted INTEGER NOT NULL DEFAULT 0');
+        }
+      },
     );
     _database = db;
     return db;
@@ -54,7 +60,8 @@ class DatabaseHelper {
       filePath    TEXT    NOT NULL,
       albumArtUri TEXT,
       playCount   INTEGER NOT NULL DEFAULT 0,
-      dateAdded   INTEGER NOT NULL
+      dateAdded   INTEGER NOT NULL,
+      isDeleted   INTEGER NOT NULL DEFAULT 0
     )
   ''';
 
@@ -70,33 +77,54 @@ class DatabaseHelper {
 
   /// getAllSongs: SELECT * FROM Song ORDER BY title ASC
   Future<List<Map<String, Object?>>> getAllSongs() async =>
-      (await database).query('Song', orderBy: 'title ASC');
+      (await database).query('Song', where: 'isDeleted = 0', orderBy: 'title ASC');
 
   /// getSongsByDateAdded / ByPlayCount / ByArtist (kept for parity; sorting also
   /// happens in-memory in the Home view-model like the original).
   Future<List<Map<String, Object?>>> getSongsByDateAdded() async =>
-      (await database).query('Song', orderBy: 'dateAdded DESC');
+      (await database).query('Song', where: 'isDeleted = 0', orderBy: 'dateAdded DESC');
 
   Future<List<Map<String, Object?>>> getSongsByPlayCount() async =>
-      (await database).query('Song', orderBy: 'playCount DESC');
+      (await database).query('Song', where: 'isDeleted = 0', orderBy: 'playCount DESC');
 
   Future<List<Map<String, Object?>>> getSongsByArtist() async =>
-      (await database).query('Song', orderBy: 'artist ASC');
+      (await database).query('Song', where: 'isDeleted = 0', orderBy: 'artist ASC');
 
-  /// searchSongs: WHERE title LIKE %q% OR artist LIKE %q%
+  /// Deleted (Trash) songs.
+  Future<List<Map<String, Object?>>> getDeletedSongs() async =>
+      (await database).query('Song', where: 'isDeleted = 1', orderBy: 'title ASC');
+
+  /// searchSongs: WHERE (title LIKE %q% OR artist LIKE %q%) AND isDeleted = 0
   Future<List<Map<String, Object?>>> searchSongs(String query) async =>
       (await database).query(
         'Song',
-        where: 'title LIKE ? OR artist LIKE ?',
+        where: 'isDeleted = 0 AND (title LIKE ? OR artist LIKE ?)',
         whereArgs: ['%$query%', '%$query%'],
       );
 
-  /// getSongsWithLyrics: SELECT s.*, l.lyricsText, l.hasLrc FROM Song s LEFT JOIN Lyrics l
+  /// getSongsWithLyrics: active (non-deleted) songs LEFT JOIN Lyrics.
   Future<List<Map<String, Object?>>> getSongsWithLyrics() async =>
       (await database).rawQuery(
         'SELECT s.*, l.lyricsText AS l_text, l.hasLrc AS l_hasLrc '
-        'FROM Song s LEFT JOIN Lyrics l ON s.id = l.songId',
+        'FROM Song s LEFT JOIN Lyrics l ON s.id = l.songId WHERE s.isDeleted = 0',
       );
+
+  /// Soft-delete (move to Trash) / restore / hard-delete by id list.
+  Future<void> setDeletedFlag(List<int> ids, bool deleted) async {
+    if (ids.isEmpty) return;
+    final placeholders = List.filled(ids.length, '?').join(',');
+    await (await database).rawUpdate(
+      'UPDATE Song SET isDeleted = ? WHERE id IN ($placeholders)',
+      [deleted ? 1 : 0, ...ids],
+    );
+  }
+
+  Future<void> hardDeleteSongs(List<int> ids) async {
+    if (ids.isEmpty) return;
+    final placeholders = List.filled(ids.length, '?').join(',');
+    // Lyrics cascade via foreign key.
+    await (await database).delete('Song', where: 'id IN ($placeholders)', whereArgs: ids);
+  }
 
   Future<void> upsertSong(Map<String, Object?> values) async =>
       (await database).insert('Song', values, conflictAlgorithm: ConflictAlgorithm.replace);
@@ -105,7 +133,29 @@ class DatabaseHelper {
     final db = await database;
     await db.transaction((txn) async {
       for (final row in rows) {
-        await txn.insert('Song', row, conflictAlgorithm: ConflictAlgorithm.replace);
+        // Preserve the existing playCount on re-scan: a scan runs on startup / resume /
+        // pull-to-refresh, and overwriting playCount to 0 each time was what broke the
+        // "Paling sering diputar" (Most played) sort. New songs still start at 0 (the row's
+        // value); only metadata columns are refreshed for already-known songs.
+        await txn.rawInsert(
+          'INSERT INTO Song(id, title, artist, album, duration, filePath, albumArtUri, playCount, dateAdded) '
+          'VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?) '
+          'ON CONFLICT(id) DO UPDATE SET '
+          'title=excluded.title, artist=excluded.artist, album=excluded.album, '
+          'duration=excluded.duration, filePath=excluded.filePath, '
+          'albumArtUri=excluded.albumArtUri, dateAdded=excluded.dateAdded',
+          [
+            row['id'],
+            row['title'],
+            row['artist'],
+            row['album'],
+            row['duration'],
+            row['filePath'],
+            row['albumArtUri'],
+            row['playCount'],
+            row['dateAdded'],
+          ],
+        );
       }
     });
   }

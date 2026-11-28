@@ -27,6 +27,25 @@ class NowPlayingWidgetBridge {
     await HomeWidget.setAppGroupId('com.musicorbit.musicorbit');
   }
 
+  /// Push the active theme's colors to the widget so its background + text + button icons
+  /// follow the selected theme and stay readable. RemoteViews cannot render a runtime
+  /// gradient drawable, so the widget uses the theme's solid background + accent colors
+  /// (a deliberate, documented simplification of the "gradient" requirement).
+  Future<void> pushThemeColors({
+    required int background,
+    required int titleColor,
+    required int artistColor,
+    required int iconColor,
+    required int buttonBackground,
+  }) async {
+    await HomeWidget.saveWidgetData<int>('mo_bg', background);
+    await HomeWidget.saveWidgetData<int>('mo_text', titleColor);
+    await HomeWidget.saveWidgetData<int>('mo_text2', artistColor);
+    await HomeWidget.saveWidgetData<int>('mo_icon', iconColor);
+    await HomeWidget.saveWidgetData<int>('mo_btn_bg', buttonBackground);
+    await HomeWidget.updateWidget(qualifiedAndroidName: _qualifiedWidgetName);
+  }
+
   /// Publish a snapshot; only writes + refreshes when a visible field actually changed.
   Future<void> update({
     required String title,

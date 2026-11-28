@@ -3,13 +3,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/i18n/app_strings.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_typography.dart';
+import '../../core/theme/theme_choice.dart';
 import '../../domain/model/song.dart';
 import '../../domain/model/sort_order.dart';
 import '../controllers/home_controller.dart';
 import '../controllers/player_controller.dart';
 import '../controllers/settings_controller.dart';
 import '../navigation/app_router.dart';
+import '../providers.dart';
 import '../widgets/album_art_image.dart';
 import '../widgets/lyrics_badge.dart';
 import '../widgets/mini_player.dart';
@@ -26,6 +29,8 @@ class HomeScreen extends ConsumerStatefulWidget {
 
 class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObserver {
   bool _searchActive = false;
+  bool _selectMode = false;
+  final Set<int> _selected = <int>{};
   final TextEditingController _searchCtrl = TextEditingController();
   final FocusNode _searchFocus = FocusNode();
 
@@ -77,12 +82,57 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
     setState(() => _searchActive = false);
   }
 
+  void _toggleSelect(int id) {
+    setState(() {
+      if (!_selected.add(id)) _selected.remove(id);
+      if (_selected.isEmpty) _selectMode = false;
+    });
+  }
+
+  void _exitSelectMode() => setState(() {
+        _selectMode = false;
+        _selected.clear();
+      });
+
+  void _deleteSelected() {
+    if (_selected.isEmpty) return;
+    final strings = ref.read(appStringsProvider);
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(strings.deleteConfirmTitle),
+        content: Text(strings.deleteConfirmBody),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(dialogContext).pop(), child: Text(strings.no)),
+          TextButton(
+            onPressed: () {
+              Navigator.of(dialogContext).pop();
+              final ids = _selected.toList();
+              // If the currently playing track is among them, stop playback first.
+              final playingId = ref.read(playerControllerProvider).currentSong?.id;
+              if (playingId != null && ids.contains(playingId)) {
+                ref.read(playerControllerProvider.notifier).stop();
+              }
+              ref.read(songRepositoryProvider).softDeleteSongs(ids);
+              _exitSelectMode();
+            },
+            child: Text(strings.yes),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final strings = ref.watch(appStringsProvider);
     final state = ref.watch(homeControllerProvider);
     final playback = ref.watch(playerControllerProvider);
+    final themeChoice = ref.watch(themeChoiceProvider);
+    final isSpecialTheme = themeChoice != ThemeChoice.system &&
+        themeChoice != ThemeChoice.light &&
+        themeChoice != ThemeChoice.dark;
     final controller = ref.read(homeControllerProvider.notifier);
     final player = ref.read(playerControllerProvider.notifier);
 
@@ -110,8 +160,18 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
             ),
             const SizedBox(width: 10),
             _GradientWordmark(text: 'Music Orbit', fontSize: 20),
-            // Default state: 3 action icons on the right.
-            if (!_searchActive) ...[
+            // Selection (Trash) mode: trash action + count + cancel.
+            if (_selectMode) ...[
+              const Spacer(),
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: Text('${_selected.length} ${strings.selectedSuffix}',
+                    style: Theme.of(context).textTheme.titleSmall),
+              ),
+              _IconToggle(icon: Icons.delete_outline, tooltip: strings.deleteAction, onTap: _deleteSelected),
+              _IconToggle(icon: Icons.close, tooltip: strings.cancel, onTap: _exitSelectMode),
+            ] else if (!_searchActive) ...[
+              // Default state: 3 action icons on the right.
               const Spacer(),
               _IconToggle(icon: Icons.search, tooltip: strings.search, onTap: _openSearch),
               _SortButton(
@@ -160,9 +220,25 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
                     final song = state.songs[index];
                     return _SongRow(
                       song: song,
+                      selectable: _selectMode,
+                      selected: _selected.contains(song.id),
                       onTap: () {
-                        player.playFromQueue(state.songs, index);
-                        Navigator.of(context).pushNamed(Routes.mainPlayer);
+                        if (_selectMode) {
+                          _toggleSelect(song.id);
+                        } else {
+                          player.playFromQueue(state.songs, index);
+                          Navigator.of(context).pushNamed(Routes.mainPlayer);
+                        }
+                      },
+                      onLongPress: () {
+                        if (!_selectMode) {
+                          setState(() {
+                            _selectMode = true;
+                            _selected.add(song.id);
+                          });
+                        } else {
+                          _toggleSelect(song.id);
+                        }
                       },
                     );
                   },
@@ -202,9 +278,24 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
                         ClipRect(
                           child: Container(
                             width: double.infinity,
-                            // Near-solid so the song row scrolling BEHIND the footer never
-                            // bleeds through as a phantom "third line" (was 0.72 alpha).
-                            color: scheme.surface.withValues(alpha: 0.97),
+                            decoration: BoxDecoration(
+                              // Standard themes (Sistem/Terang/Gelap): clean solid surface.
+                              // Special themes (Orbit 1/2, Feminim, Gentle): a subtle gradient
+                              // built from the theme's own primary + secondary, kept light so
+                              // the title/artist text stays readable.
+                              color: isSpecialTheme ? null : scheme.surface.withValues(alpha: 0.97),
+                              gradient: isSpecialTheme
+                                  ? LinearGradient(
+                                      begin: Alignment.topLeft,
+                                      end: Alignment.bottomRight,
+                                      colors: [
+                                        scheme.surface,
+                                        scheme.primary.withValues(alpha: 0.16),
+                                        scheme.secondary.withValues(alpha: 0.20),
+                                      ],
+                                    )
+                                  : null,
+                            ),
                             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                             child: MiniPlayer(
                             song: playback.currentSong!,
@@ -365,54 +456,78 @@ class _VDivider extends StatelessWidget {
 
 /// Premium frosted-glass song row (surface gradient + hairline border).
 class _SongRow extends StatelessWidget {
-  const _SongRow({required this.song, required this.onTap});
+  const _SongRow({
+    required this.song,
+    required this.onTap,
+    this.onLongPress,
+    this.selectable = false,
+    this.selected = false,
+  });
   final Song song;
   final VoidCallback onTap;
+  final VoidCallback? onLongPress;
+  final bool selectable;
+  final bool selected;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Pressable(
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
-            gradient: LinearGradient(
-              colors: [scheme.surface.withValues(alpha: 0.70), scheme.surfaceVariant.withValues(alpha: 0.55)],
+      child: GestureDetector(
+        onLongPress: onLongPress,
+        child: Pressable(
+          onTap: onTap,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 160),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(16),
+              gradient: LinearGradient(
+                colors: [
+                  selected ? scheme.primary.withValues(alpha: 0.22) : scheme.surface.withValues(alpha: 0.70),
+                  selected ? scheme.tertiary.withValues(alpha: 0.24) : scheme.surfaceVariant.withValues(alpha: 0.55),
+                ],
+              ),
+              border: Border.all(
+                color: selected ? scheme.primary : scheme.outlineVariant.withValues(alpha: 0.35),
+                width: selected ? 1.6 : 1,
+              ),
             ),
-            border: Border.all(color: scheme.outlineVariant.withValues(alpha: 0.35), width: 1),
-          ),
-          child: Row(
-            children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(12),
-                child: SizedBox(width: 50, height: 50, child: AlbumArtImage(uri: song.albumArtUri, placeholderSize: 26)),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(song.title, style: Theme.of(context).textTheme.titleSmall, maxLines: 1, overflow: TextOverflow.ellipsis),
-                    const SizedBox(height: 2),
-                    Row(
-                      children: [
-                        if (song.hasLyrics) ...[
-                          const LyricsBadge(),
-                          const SizedBox(width: 6),
-                        ],
-                        Expanded(
-                          child: Text(song.artist, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant), maxLines: 1, overflow: TextOverflow.ellipsis),
-                        ),
-                      ],
-                    ),
-                  ],
+            child: Row(
+              children: [
+                if (selectable) ...[
+                  Icon(selected ? Icons.check_circle : Icons.radio_button_unchecked,
+                      color: selected ? scheme.primary : scheme.onSurfaceVariant),
+                  const SizedBox(width: 8),
+                ],
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: SizedBox(width: 50, height: 50, child: AlbumArtImage(uri: song.albumArtUri, placeholderSize: 26)),
                 ),
-              ),
-            ],
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(song.title, style: Theme.of(context).textTheme.titleSmall, maxLines: 1, overflow: TextOverflow.ellipsis),
+                      const SizedBox(height: 2),
+                      Row(
+                        children: [
+                          if (song.hasLyrics) ...[
+                            const LyricsBadge(),
+                            const SizedBox(width: 6),
+                          ],
+                          Expanded(
+                            child: Text(song.artist, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant), maxLines: 1, overflow: TextOverflow.ellipsis),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -427,8 +542,9 @@ class _GradientWordmark extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return ShaderMask(
-      shaderCallback: (bounds) => const LinearGradient(colors: [AppColors.orbitViolet, AppColors.orbitCyan]).createShader(bounds),
+      shaderCallback: (bounds) => LinearGradient(colors: AppTheme.wordmarkColors(scheme)).createShader(bounds),
       blendMode: BlendMode.srcIn,
       child: Text(text, style: AppTypography.brandWordmark(fontSize: fontSize)),
     );

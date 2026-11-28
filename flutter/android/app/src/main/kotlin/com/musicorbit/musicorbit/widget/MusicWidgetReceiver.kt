@@ -44,6 +44,11 @@ class MusicWidgetReceiver : AppWidgetProvider() {
         private const val KEY_PLAYING = "mo_playing"
         private const val KEY_HAS_SONG = "mo_has_song"
         private const val KEY_ART_URI = "mo_art_uri"
+        private const val KEY_BG = "mo_bg"
+        private const val KEY_TEXT = "mo_text"
+        private const val KEY_TEXT2 = "mo_text2"
+        private const val KEY_ICON = "mo_icon"
+        private const val KEY_BTN_BG = "mo_btn_bg"
 
         fun updateWidget(context: Context, mgr: AppWidgetManager, widgetId: Int) {
             val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -55,6 +60,25 @@ class MusicWidgetReceiver : AppWidgetProvider() {
             val views = RemoteViews(context.packageName, R.layout.widget_layout)
             views.setTextViewText(R.id.widget_title, title)
             views.setTextViewText(R.id.widget_artist, artist)
+
+            // Theme colors pushed from Dart (ARGB ints). Fall back to readable defaults.
+            val bg = prefs.getInt(KEY_BG, 0xFF12151C.toInt())
+            val titleColor = prefs.getInt(KEY_TEXT, 0xFFFFFFFF.toInt())
+            val artistColor = prefs.getInt(KEY_TEXT2, 0xFFB8B5C9.toInt())
+            val iconColor = prefs.getInt(KEY_ICON, 0xFF00F0FF.toInt())
+            val btnBg = prefs.getInt(KEY_BTN_BG, 0xFF2A3140.toInt())
+
+            views.setInt(R.id.widget_root, "setBackgroundColor", bg)
+            views.setInt(R.id.album_art, "setBackgroundColor", btnBg)
+            views.setInt(R.id.btn_prev, "setBackgroundColor", btnBg)
+            views.setInt(R.id.btn_play_pause, "setBackgroundColor", btnBg)
+            views.setInt(R.id.btn_next, "setBackgroundColor", btnBg)
+            views.setTextColor(R.id.widget_title, titleColor)
+            views.setTextColor(R.id.widget_artist, artistColor)
+            views.setInt(R.id.btn_prev, "setColorFilter", iconColor)
+            views.setInt(R.id.btn_play_pause, "setColorFilter", iconColor)
+            views.setInt(R.id.btn_next, "setColorFilter", iconColor)
+
             views.setImageViewResource(
                 R.id.btn_play_pause,
                 if (isPlaying) R.drawable.ic_widget_pause else R.drawable.ic_widget_play

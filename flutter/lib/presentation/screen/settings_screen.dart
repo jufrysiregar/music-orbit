@@ -3,14 +3,33 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/i18n/app_strings.dart';
+import '../../core/theme/theme_choice.dart';
 import '../controllers/settings_controller.dart';
+import '../navigation/app_router.dart';
 import '../widgets/glass_card.dart';
 import '../widgets/orbit_background.dart';
 import '../widgets/pressable.dart';
 
-/// Port of `SettingsScreen.kt`.
+/// Port of `SettingsScreen.kt`, extended for the 9-theme system, 5 languages, the Trash
+/// entry, and A–Z ordering of the main menu items (by the active-language label).
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
+
+  // Fixed display order for the theme selector (never re-sorted); labels follow language.
+  static const List<ThemeChoice> _themeOrder = [
+    ThemeChoice.light,
+    ThemeChoice.dark,
+    ThemeChoice.system,
+    ThemeChoice.orbit1,
+    ThemeChoice.orbit2,
+    ThemeChoice.feminine1,
+    ThemeChoice.gentle1,
+    ThemeChoice.feminine2,
+    ThemeChoice.gentle2,
+  ];
+
+  // Fixed display order for the language selector (never re-sorted); native labels.
+  static const List<String> _langOrder = ['id', 'en', 'zh', 'ja', 'ko'];
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -21,13 +40,23 @@ class SettingsScreen extends ConsumerWidget {
     final sleepMinutes = ref.watch(sleepMinutesProvider).value ?? 0;
     final language = ref.watch(languageValueProvider).value ?? 'id';
 
-    final themeSubtitle = switch (theme) {
-      'LIGHT' => strings.themeLight,
-      'DARK' => strings.themeDark,
-      _ => strings.themeSystem,
-    };
+    final themeSubtitle = strings.themeLabelFor(ThemeChoice.fromKey(theme));
     final sleepSubtitle = sleepMinutes == 0 ? strings.sleepOff : '$sleepMinutes ${strings.minutesUnit}';
-    final languageSubtitle = language == 'en' ? strings.langEnglish : strings.langIndonesian;
+    final languageSubtitle = _nativeLangName(language);
+
+    // Main menu items, sorted A-Z by the ACTIVE-LANGUAGE label.
+    final items = <_SettingsEntry>[
+      _SettingsEntry(icon: Icons.nights_stay, label: strings.sleepTimer, subtitle: sleepSubtitle,
+          onTap: () => _showSleepDialog(context, controller, strings, sleepMinutes)),
+      _SettingsEntry(icon: Icons.palette, label: strings.themeTitle, subtitle: themeSubtitle,
+          onTap: () => _showThemeDialog(context, controller, strings, theme)),
+      _SettingsEntry(icon: Icons.language, label: strings.languageOption, subtitle: languageSubtitle,
+          onTap: () => _showLanguageDialog(context, controller, language)),
+      _SettingsEntry(icon: Icons.delete_outline, label: strings.deletedSongs,
+          onTap: () => Navigator.of(context).pushNamed(Routes.deletedSongs)),
+      _SettingsEntry(icon: Icons.info, label: strings.aboutApp,
+          onTap: () => Navigator.of(context).pushNamed(Routes.about)),
+    ]..sort((a, b) => a.label.compareTo(b.label)); // A-Z by localized label
 
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -48,44 +77,15 @@ class SettingsScreen extends ConsumerWidget {
               padding: const EdgeInsets.symmetric(horizontal: 16),
               children: [
                 const SizedBox(height: 8),
-                _SettingsItem(
-                  icon: Icons.nights_stay,
-                  title: strings.sleepTimer,
-                  subtitle: sleepSubtitle,
-                  onTap: () => _showSleepDialog(context, ref, controller, strings, sleepMinutes),
-                ),
-                const SizedBox(height: 10),
-                _SettingsItem(
-                  icon: Icons.palette,
-                  title: strings.themeTitle,
-                  subtitle: themeSubtitle,
-                  onTap: () => _showRadioDialog<String>(
-                    context,
-                    title: strings.pickTheme,
-                    value: theme,
-                    options: {'LIGHT': strings.themeLight, 'DARK': strings.themeDark, 'SYSTEM': strings.themeSystem},
-                    onSelect: controller.saveTheme,
+                for (var i = 0; i < items.length; i++) ...[
+                  _SettingsItem(
+                    icon: items[i].icon,
+                    title: items[i].label,
+                    subtitle: items[i].subtitle,
+                    onTap: items[i].onTap,
                   ),
-                ),
-                const SizedBox(height: 10),
-                _SettingsItem(
-                  icon: Icons.language,
-                  title: strings.languageOption,
-                  subtitle: languageSubtitle,
-                  onTap: () => _showRadioDialog<String>(
-                    context,
-                    title: strings.languageTitle,
-                    value: language,
-                    options: {'id': strings.langIndonesian, 'en': strings.langEnglish},
-                    onSelect: controller.saveLanguage,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                _SettingsItem(
-                  icon: Icons.info,
-                  title: strings.aboutApp,
-                  onTap: () => Navigator.of(context).pushNamed('/about'),
-                ),
+                  if (i != items.length - 1) const SizedBox(height: 10),
+                ],
               ],
             ),
           ),
@@ -94,7 +94,70 @@ class SettingsScreen extends ConsumerWidget {
     );
   }
 
-  void _showSleepDialog(BuildContext context, WidgetRef ref, SettingsController controller, AppStrings strings, int current) {
+  String _nativeLangName(String code) => switch (code) {
+        'en' => 'English',
+        'zh' => '简体中文',
+        'ja' => '日本語',
+        'ko' => '한국어',
+        _ => 'Bahasa Indonesia',
+      };
+
+  void _showThemeDialog(BuildContext context, SettingsController controller, AppStrings strings, String current) {
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(strings.pickTheme),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final choice in _themeOrder)
+                  _RadioRow<String>(
+                    value: choice.storageKey,
+                    groupValue: current,
+                    label: strings.themeLabelFor(choice),
+                    onSelect: (v) {
+                      controller.saveTheme(v);
+                      Navigator.of(context).pop();
+                    },
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showLanguageDialog(BuildContext context, SettingsController controller, String current) {
+    final strings = ref_strings(context);
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(strings.languageTitle),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final code in _langOrder)
+              _RadioRow<String>(
+                value: code,
+                groupValue: current,
+                // Native, untranslated label (single line), fixed order.
+                label: _nativeLangName(code),
+                onSelect: (v) {
+                  controller.saveLanguage(v);
+                  Navigator.of(context).pop();
+                },
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showSleepDialog(BuildContext context, SettingsController controller, AppStrings strings, int current) {
     const options = [0, 5, 15, 30, 60];
     final isCustomActive = current != 0 && !options.contains(current);
 
@@ -134,13 +197,13 @@ class SettingsScreen extends ConsumerWidget {
   }
 
   void _showCustomSleepDialog(BuildContext context, SettingsController controller, AppStrings strings) {
-    final controllerText = TextEditingController();
+    final text = TextEditingController();
     showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
         title: Text(strings.sleepCustom),
         content: TextField(
-          controller: controllerText,
+          controller: text,
           keyboardType: TextInputType.number,
           maxLength: 3,
           inputFormatters: [FilteringTextInputFormatter.digitsOnly],
@@ -150,7 +213,7 @@ class SettingsScreen extends ConsumerWidget {
           TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(strings.cancel)),
           TextButton(
             onPressed: () {
-              final minutes = int.tryParse(controllerText.text) ?? 0;
+              final minutes = int.tryParse(text.text) ?? 0;
               if (minutes > 0) {
                 controller.saveSleepTimer(minutes);
                 Navigator.of(context).pop();
@@ -162,6 +225,18 @@ class SettingsScreen extends ConsumerWidget {
       ),
     );
   }
+}
+
+// Helper to read strings inside a non-Consumer dialog builder.
+AppStrings ref_strings(BuildContext context) =>
+    ProviderScope.containerOf(context).read(appStringsProvider);
+
+class _SettingsEntry {
+  const _SettingsEntry({required this.icon, required this.label, this.subtitle, required this.onTap});
+  final IconData icon;
+  final String label;
+  final String? subtitle;
+  final VoidCallback onTap;
 }
 
 void _showRadioDialog<T>(
@@ -201,14 +276,10 @@ class _RadioRow<T> extends StatelessWidget {
     return InkWell(
       onTap: () => onSelect(value),
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 10),
+        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
         child: Row(
           children: [
-            Radio<T>(
-              value: value,
-              groupValue: groupValue,
-              onChanged: (v) => v != null ? onSelect(v) : null,
-            ),
+            Radio<T>(value: value, groupValue: groupValue, onChanged: (v) => v != null ? onSelect(v) : null),
             const SizedBox(width: 8),
             Expanded(child: Text(label, style: Theme.of(context).textTheme.bodyLarge)),
           ],
@@ -237,11 +308,7 @@ class _SettingsItem extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
           child: Row(
             children: [
-              SizedBox(
-                width: 40,
-                height: 40,
-                child: Center(child: Icon(icon, color: scheme.primary)),
-              ),
+              SizedBox(width: 40, height: 40, child: Center(child: Icon(icon, color: scheme.primary))),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(

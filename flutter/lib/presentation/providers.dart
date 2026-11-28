@@ -10,6 +10,7 @@ import '../data/platform/orbit_audio_handler.dart';
 import '../data/repository/lyrics_repository_impl.dart';
 import '../data/repository/preferences_repository_impl.dart';
 import '../data/repository/song_repository_impl.dart';
+import '../domain/model/song.dart';
 import '../domain/repository/lyrics_repository.dart';
 import '../domain/repository/preferences_repository.dart';
 import '../domain/repository/song_repository.dart';
@@ -52,3 +53,7 @@ final scanMusicUseCaseProvider = Provider((ref) => ScanMusicUseCase(
     ));
 final getLyricsUseCaseProvider = Provider((ref) => GetLyricsUseCase(ref.watch(lyricsRepositoryProvider)));
 final saveLyricsUseCaseProvider = Provider((ref) => SaveLyricsUseCase(ref.watch(lyricsRepositoryProvider)));
+
+/// Songs currently in the Trash (isDeleted = 1).
+final deletedSongsProvider = StreamProvider<List<Song>>(
+    (ref) => ref.watch(songRepositoryProvider).getDeletedSongs());
