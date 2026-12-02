@@ -88,7 +88,7 @@ class _MainPlayerScreenState extends ConsumerState<MainPlayerScreen> {
                           boxShadow: [BoxShadow(color: scheme.primary.withValues(alpha: 0.45), blurRadius: 28, spreadRadius: 0)],
                         ),
                         clipBehavior: Clip.antiAlias,
-                        child: AlbumArtImage(uri: state.currentSong?.albumArtUri, placeholderSize: 72),
+                        child: AlbumArtImage(key: ValueKey('art-${state.currentSong?.id}'), uri: state.currentSong?.albumArtUri, placeholderSize: 72),
                       ),
                     ),
                   ),
@@ -135,6 +135,7 @@ class _MainPlayerScreenState extends ConsumerState<MainPlayerScreen> {
                         // second line and pushes the seek bar / controls down.
                         Text(
                           state.currentSong?.title ?? strings.noSong,
+                          key: ValueKey('title-${state.currentSong?.id}'),
                           textAlign: TextAlign.center,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -143,6 +144,7 @@ class _MainPlayerScreenState extends ConsumerState<MainPlayerScreen> {
                         const SizedBox(height: 4),
                         Text(
                           state.currentSong?.artist ?? '–',
+                          key: ValueKey('artist-${state.currentSong?.id}'),
                           textAlign: TextAlign.center,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,

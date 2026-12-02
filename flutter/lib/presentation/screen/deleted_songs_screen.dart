@@ -164,7 +164,7 @@ class _DeletedRow extends StatelessWidget {
             children: [
               ClipRRect(
                 borderRadius: BorderRadius.circular(12),
-                child: SizedBox(width: 48, height: 48, child: AlbumArtImage(uri: song.albumArtUri, placeholderSize: 24)),
+                child: SizedBox(width: 48, height: 48, child: AlbumArtImage(key: ValueKey('art-${song.id}'), uri: song.albumArtUri, placeholderSize: 24)),
               ),
               const SizedBox(width: 12),
               Expanded(

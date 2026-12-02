@@ -22,6 +22,12 @@ class AlbumArtImage extends StatefulWidget {
 }
 
 class _AlbumArtImageState extends State<AlbumArtImage> {
+  /// Global per-URI decoded-bytes cache. Call sites key this widget by `song.id`, so a track
+  /// change creates a fresh state — the cache lets that new instance paint the artwork
+  /// INSTANTLY (no placeholder flash) while still guaranteeing a clean re-render per song.
+  static final Map<String, Uint8List> _cache = <String, Uint8List>{};
+  static const int _cacheCap = 64;
+
   Uint8List? _bytes;
   bool _loading = false;
   String? _loadedUri;
@@ -45,13 +51,25 @@ class _AlbumArtImageState extends State<AlbumArtImage> {
       _loadedUri = null;
       return;
     }
-    // Already resolved for this URI -> reuse, no re-fetch, no flash.
+    // Cached from any previous instance (e.g. this exact song played before) -> instant.
+    final cached = _cache[uri];
+    if (cached != null) {
+      _bytes = cached;
+      _loading = false;
+      _loadedUri = uri;
+      return;
+    }
+    // Already resolving this URI -> reuse, no re-fetch, no flash.
     if (_loadedUri == uri && (_bytes != null || !_loading)) return;
     _loadedUri = uri;
     _loading = true;
     _bytes = null;
     MediaImageResolver.resolve(uri).then((b) {
-      if (!mounted) return;
+      if (b != null) {
+        _cache[uri] = b;
+        if (_cache.length > _cacheCap) _cache.remove(_cache.keys.first);
+      }
+      if (!mounted || _loadedUri != uri) return;
       setState(() {
         _bytes = b;
         _loading = false;

@@ -146,6 +146,19 @@ class OrbitAudioHandler extends BaseAudioHandler with QueueHandler {
 
   Future<void> setQueue(List<QueueItem> items, int startIndex) async {
     _setQueueItems(items);
+    // Publish the tapped track in the SAME cycle as the queue update, BEFORE the async
+    // setAudioSource: on a cold start just_audio transiently reports index 0 while loading,
+    // and the notification / widget must already show the correct song at that moment.
+    final first = items[startIndex.clamp(0, items.length - 1)];
+    mediaItem.add(_toMediaItem(first));
+    NowPlayingWidgetBridge.instance.update(
+      title: first.title,
+      artist: first.artist,
+      isPlaying: true,
+      hasSong: true,
+      trackId: first.songId,
+      albumArtUri: first.artworkUri,
+    );
     await _player.setAudioSource(
       _buildSource(items),
       initialIndex: startIndex.clamp(0, items.length - 1),

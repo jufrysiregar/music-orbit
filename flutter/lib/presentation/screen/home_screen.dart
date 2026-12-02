@@ -531,7 +531,7 @@ class _SongRow extends StatelessWidget {
                 ],
                 ClipRRect(
                   borderRadius: BorderRadius.circular(12),
-                  child: SizedBox(width: 50, height: 50, child: AlbumArtImage(uri: song.albumArtUri, placeholderSize: 26)),
+                  child: SizedBox(width: 50, height: 50, child: AlbumArtImage(key: ValueKey('art-${song.id}'), uri: song.albumArtUri, placeholderSize: 26)),
                 ),
                 const SizedBox(width: 12),
                 Expanded(

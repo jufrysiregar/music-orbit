@@ -56,7 +56,7 @@ class MiniPlayer extends StatelessWidget {
                         height: 46,
                         child: Hero(
                           tag: albumHeroTag,
-                          child: AlbumArtImage(uri: song.albumArtUri, placeholderSize: 26),
+                          child: AlbumArtImage(key: ValueKey('art-${song.id}'), uri: song.albumArtUri, placeholderSize: 26),
                         ),
                       ),
                     ),
@@ -66,9 +66,10 @@ class MiniPlayer extends StatelessWidget {
                         mainAxisAlignment: MainAxisAlignment.center,
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(song.title, style: Theme.of(context).textTheme.titleSmall, maxLines: 1, overflow: TextOverflow.ellipsis),
+                          Text(song.title, key: ValueKey('t-${song.id}'), style: Theme.of(context).textTheme.titleSmall, maxLines: 1, overflow: TextOverflow.ellipsis),
                           Text(
                             song.artist,
+                            key: ValueKey('a-${song.id}'),
                             style: Theme.of(context).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,

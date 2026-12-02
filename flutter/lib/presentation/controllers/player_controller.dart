@@ -46,6 +46,12 @@ class PlayerController extends StateNotifier<PlaybackState> {
   int? _lastRecordedId;
   DateTime? _lastRecordedAt;
 
+  /// The track a programmatic switch (first tap / cold-start restore) is heading to. While it
+  /// is set, `currentIndexStream` events for any OTHER id are swallowed: just_audio transiently
+  /// emits `currentIndex == 0` while `setAudioSource(initialIndex: N)` loads on a cold start,
+  /// which used to clobber the optimistically-set currentSong with song #0 / the restored song.
+  int? _expectedSongId;
+
   /// The single source of truth for "which song is shown in the footer / Main Player".
   /// It is ONLY changed by explicit user actions (tap a song, Next/Prev) or a genuine
   /// auto-advance (track completed). It is NEVER derived from list index, scroll, or sort.
@@ -190,6 +196,9 @@ class PlayerController extends StateNotifier<PlaybackState> {
 
     _setQueue(all);
     _currentSongId = all[startIndex].id;
+    // Same cold-start guard as playFromQueue: prepareQueue's setAudioSource(initialIndex: N)
+    // transiently emits index 0 while loading — never let that clobber the restored track.
+    _expectedSongId = all[startIndex].id;
     // Load paused at the saved position (no autoplay) unless explicitly asked to play.
     await _handler.prepareQueue(
       all.map(songToQueueItem).toList(),
@@ -204,6 +213,9 @@ class PlayerController extends StateNotifier<PlaybackState> {
       duration: _handler.getDuration(),
     );
     _publishNowPlaying();
+    Timer(const Duration(milliseconds: 1200), () {
+      if (_expectedSongId == all[startIndex].id) _expectedSongId = null;
+    });
     if (autoplay) _recordPlayback(all[startIndex]);
     return true;
   }
@@ -225,6 +237,13 @@ class PlayerController extends StateNotifier<PlaybackState> {
       if (_suppressIndexUpdate) return;
       final id = _handler.getCurrentMediaId();
       if (id == null || id == _currentSongId) return;
+      // Cold-start guard: swallow the transient index-0 emission that just_audio fires while
+      // setAudioSource(initialIndex: N) is still loading. Only the expected track may pass.
+      final expected = _expectedSongId;
+      if (expected != null) {
+        if (id != expected) return;
+        _expectedSongId = null; // reached the target track
+      }
       final song = _songById[id];
       if (song != null) {
         _currentSongId = id;
@@ -274,14 +293,28 @@ class PlayerController extends StateNotifier<PlaybackState> {
   // ── transport ──────────────────────────────────────────────────────────────
   Future<void> playFromQueue(List<Song> songs, int startIndex) async {
     _setQueue(songs);
-    _currentSongId = songs[startIndex].id;
-    // Optimistic: update the UI on this same frame, THEN prepare the audio (which can take
-    // a moment) so tapping a song feels instant instead of laggy.
-    state = state.copyWith(currentSong: songs[startIndex], isPlaying: true, currentPosition: 0);
+    final target = songs[startIndex];
+    _currentSongId = target.id;
+    // Lock the expected track BEFORE touching the player so the index listener can ignore
+    // just_audio's transient index-0 emission during the first setAudioSource (cold start).
+    _expectedSongId = target.id;
+    // Optimistic: update the UI synchronously on this same frame — before any await / audio
+    // load — so the tapped song's title / artist / art appear instantly.
+    state = state.copyWith(currentSong: target, isPlaying: true, currentPosition: 0);
     _publishNowPlaying();
     await _handler.setQueue(songs.map(songToQueueItem).toList(), startIndex);
     _handler.setPlayMode(state.playMode);
-    _recordPlayback(songs[startIndex]);
+    _recordPlayback(target);
+    // Re-assert the tapped track once the load settles (belt-and-braces against any race),
+    // then release the guard on a short timer so a late transient 0 can never clobber it.
+    if (state.currentSong?.id != target.id) {
+      _currentSongId = target.id;
+      state = state.copyWith(currentSong: target, currentPosition: 0);
+      _publishNowPlaying();
+    }
+    Timer(const Duration(milliseconds: 1200), () {
+      if (_expectedSongId == target.id) _expectedSongId = null;
+    });
   }
 
   Future<void> resyncQueue(List<Song> songs) async {
